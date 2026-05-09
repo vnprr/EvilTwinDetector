@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "name": "evil-twin-lab",
+  "description": "Controlled same-SSID and cloned-BSSID lab captures for WiGuard evil-twin validation.",
+  "captures": [
+    {
+      "name": "same-ssid-rogue-ap-r1",
+      "pcap": "/tmp/wiguard-same-ssid-rogue-r1.pcap",
+      "expected_classification": "suspicious",
+      "scenario_type": "same_ssid_rogue_ap",
+      "environment": "lab",
+      "attack_present": true,
+      "duration_seconds": 900,
+      "channels": [6],
+      "expected_modules": ["environment_anomaly"],
+      "expected_signals": ["same_ssid_ie_fingerprint_outlier"],
+      "attack_start_seconds": 300,
+      "source": "Isolated lab: real AP plus hostapd rogue AP using the same SSID",
+      "limitations": "Environment detector needs enough same-SSID peers; single-AP labs may produce weaker evidence.",
+      "notes": "Record real and rogue AP models, channel, BSSID aliases, and hostapd config."
+    },
+    {
+      "name": "cloned-bssid-r1",
+      "pcap": "/tmp/wiguard-cloned-bssid-r1.pcap",
+      "expected_classification": "suspicious",
+      "scenario_type": "cloned_bssid_evil_twin",
+      "environment": "lab",
+      "attack_present": true,
+      "duration_seconds": 1200,
+      "channels": [6],
+      "expected_modules": ["identity_verification"],
+      "expected_signals": ["duplicate_bssid_residual_clusters"],
+      "attack_start_seconds": 300,
+      "source": "Isolated lab: real AP and rogue AP intentionally using the same SSID/BSSID",
+      "limitations": "Requires enough beacon samples on one channel for residual clustering.",
+      "notes": "Do not run cloned BSSID outside an isolated lab."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "name": "deauth-lab",
+  "description": "Authorized isolated deauth/disassociation storm study. WiGuard remains passive and observes the lab-owned AP.",
+  "captures": [
+    {
+      "name": "deauth-broadcast-low-rate-r1",
+      "pcap": "/tmp/wiguard-deauth-broadcast-low-rate-r1.pcap",
+      "expected_classification": "suspicious",
+      "scenario_type": "deauth_storm_lab",
+      "environment": "lab",
+      "attack_present": true,
+      "duration_seconds": 600,
+      "channels": [6],
+      "expected_modules": ["deauth_storm"],
+      "expected_signals": ["management_frame_rate_high", "broadcast_flood"],
+      "attack_start_seconds": 120,
+      "source": "Authorized lab-owned AP with external controlled management-frame generator",
+      "limitations": "The generator is outside WiGuard. Record exact tool, rate, duration, PMF status, and client impact in private notes.",
+      "notes": "Do not use in public RF. Keep duration short and rate low."
+    }
+  ]
+}

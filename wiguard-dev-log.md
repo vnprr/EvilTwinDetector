@@ -474,3 +474,48 @@ Notes:
 - Current subpoint: `Etap 5A — Real-World Validation, Calibration & Product Confidence`.
 - This stage deliberately improves product trust and measurement before ML or Active Verification.
 - Precise alert latency remains marked as unavailable in offline v1 reports; implementing timestamped detector events is the next measurement improvement.
+
+## 2026-05-09 — Etap 5B, Laboratory Data Collection Playbooks & Calibration Runbooks
+
+- Added `docs/lab/` as the operational laboratory documentation package for WiGuard.
+- Added the lab index with:
+  - recommended research order,
+  - minimal MVP evidence set,
+  - full product/thesis evidence set,
+  - mapping from study type to WiGuard modules, metrics, and business value.
+- Added complete runbooks:
+  - `00-lab-safety-and-topology.md`,
+  - `01-clean-baseline-capture.md`,
+  - `02-clock-skew-stability-study.md`,
+  - `03-same-ssid-rogue-ap-study.md`,
+  - `04-cloned-bssid-evil-twin-study.md`,
+  - `05-deauth-storm-detection-study.md`,
+  - `06-correlation-and-ablation-study.md`,
+  - `07-parameter-calibration-guide.md`,
+  - `08-dashboard-and-api-validation.md`,
+  - `09-data-handling-and-sanitization.md`.
+- Each playbook now covers goal, equipment, topology, preparation, execution, collected data, evaluation, shutdown, and risks.
+- Added example dataset manifests under `docs/lab/manifests/`:
+  - clean baseline,
+  - evil-twin lab,
+  - deauth lab.
+- Documented that WiGuard detects deauth storms passively but does not generate deauth frames.
+- Added `tests/unit/test_lab_documentation.py` to enforce required playbook sections, README indexing, and dataset manifest schema compatibility.
+- Updated README with a lab studies entry point.
+
+Validation:
+
+- Lab documentation test `python -m unittest tests.unit.test_lab_documentation`: passing, 4 tests.
+- JSON manifest validation with `python -m json.tool`: passing for all lab example manifests.
+- Example manifest smoke: copied `clean-baseline.example.json` to `/tmp`, replaced the PCAP path with the synthetic clean fixture, and generated a clean report with false-positive rate `0.0`.
+- Full unit/integration suite `python -m unittest discover -s tests`: passing, 61 tests.
+- Fixture benchmark `wiguard-evaluate-fixtures tests/pcap_fixtures/synthetic/manifest.json`: passing, 5/5 scenarios.
+- Dataset benchmark `wiguard-evaluate-dataset tests/pcap_fixtures/synthetic/dataset-manifest.json --profile conservative --output /tmp/wiguard_dataset_report.json`: passing.
+- Frontend `npm run typecheck && npm run build`: passing; Vite still reports one non-blocking chunk-size warning.
+- API smoke `GET /api/evaluation-summary`: passing against `/tmp/wiguard_dataset_report.json`.
+
+Notes:
+
+- Current subpoint: `Etap 5B — Laboratory Data Collection Playbooks & Calibration Runbooks`.
+- This stage intentionally adds professional evidence-collection workflows instead of new active RF features.
+- Deauth is treated as an authorized external lab stimulus; WiGuard remains passive and measures detection quality.

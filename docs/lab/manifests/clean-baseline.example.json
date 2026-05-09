@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "name": "clean-baseline-lab",
+  "description": "Clean passive WiGuard captures used to estimate false-positive rate. Replace PCAP paths with local private captures before running.",
+  "captures": [
+    {
+      "name": "clean-home-channel-6-r1",
+      "pcap": "/tmp/wiguard-clean-home-channel-6-r1.pcap",
+      "expected_classification": "clean",
+      "scenario_type": "clean_long_capture",
+      "environment": "home",
+      "attack_present": false,
+      "duration_seconds": 1800,
+      "channels": [6],
+      "expected_modules": [],
+      "expected_signals": [],
+      "source": "Local Alfa RTL8812AU passive capture",
+      "limitations": "Private RF environment; path is an example and the PCAP must not be committed.",
+      "notes": "Record AP model, channel, distance, and whether any AP was restarted."
+    }
+  ]
+}

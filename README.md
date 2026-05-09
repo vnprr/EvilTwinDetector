@@ -174,6 +174,19 @@ Evaluate a local real-world dataset without committing private pcaps:
 
 The dataset report includes false-positive rate, evil-twin detection rate, a confusion matrix, module/signal counts, threshold calibration hints, and clock-quality summaries.
 
+## Run Laboratory Studies
+
+Operational lab playbooks live under `docs/lab/`. Start with the safety/topology guide, then run clean baseline, clock-skew, rogue AP, cloned BSSID, deauth detection, ablation, calibration, dashboard/API validation, and data-sanitization workflows.
+
+```bash
+ls docs/lab
+cp docs/lab/manifests/clean-baseline.example.json /tmp/wiguard-clean-baseline.json
+$EDITOR /tmp/wiguard-clean-baseline.json
+.venv/bin/wiguard-evaluate-dataset /tmp/wiguard-clean-baseline.json --profile conservative
+```
+
+The example manifests intentionally point at `/tmp/...` paths. Replace them with local private PCAPs before running, and keep real captures in `/tmp`, `data/raw/`, or `data/evaluations/` rather than Git.
+
 ## Detection Foundation
 
 The first detection module is `APIdentityVerifier`. It compares a stable per-BSSID baseline against later AP feature summaries and emits explainable signals for:
