@@ -3,7 +3,9 @@ import type {
   APListItem,
   CorrelatedAlert,
   DetectionEventRow,
+  EvaluationSummary,
   HealthPayload,
+  QualitySummary,
   RuntimeStats,
   TimelineEvent,
 } from "./types";
@@ -24,6 +26,8 @@ export const apiBase = API_BASE;
 export const api = {
   health: () => request<HealthPayload>("/api/health"),
   stats: () => request<RuntimeStats & { state_path: string }>("/api/stats"),
+  quality: () => request<QualitySummary>("/api/quality"),
+  evaluationSummary: () => request<EvaluationSummary>("/api/evaluation-summary"),
   aps: async () => (await request<{ count: number; items: APListItem[] }>("/api/aps")).items,
   apDetail: (bssid: string) => request<APDetail>(`/api/aps/${encodeURIComponent(bssid)}`),
   apTimeline: async (bssid: string) =>

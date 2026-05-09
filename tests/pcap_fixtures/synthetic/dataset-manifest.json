@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "name": "synthetic-product-validation",
+  "description": "Dataset-style wrapper around curated synthetic WiGuard scenarios.",
+  "captures": [
+    {
+      "name": "clean-single-ap",
+      "pcap": "clean_single_ap.pcap",
+      "expected_classification": "clean",
+      "scenario_type": "clean_synthetic",
+      "environment": "synthetic",
+      "attack_present": false,
+      "channels": [1],
+      "expected_modules": [],
+      "expected_signals": [],
+      "source": "Scapy synthetic fixture",
+      "limitations": "Validates detector logic, not RF realism."
+    },
+    {
+      "name": "correlated-duplicate-deauth",
+      "pcap": "correlated_duplicate_deauth.pcap",
+      "expected_classification": "evil_twin",
+      "scenario_type": "correlated_duplicate_deauth",
+      "environment": "synthetic",
+      "attack_present": true,
+      "channels": [1],
+      "expected_modules": ["identity_verification", "deauth_storm"],
+      "expected_signals": ["duplicate_bssid_residual_clusters", "broadcast_flood"],
+      "attack_start_seconds": 0.0,
+      "source": "Scapy synthetic fixture",
+      "limitations": "Validates correlation path, not over-the-air attack timing."
+    }
+  ]
+}

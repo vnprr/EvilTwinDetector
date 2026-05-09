@@ -6,6 +6,7 @@ import hashlib
 import json
 import sqlite3
 import time
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -546,6 +547,59 @@ class RuntimeStore:
             "latest": dict(latest_row) if latest_row is not None else {},
         }
 
+    def quality_summary(self) -> dict[str, object]:
+        """Return operator-facing runtime quality and alert-noise indicators."""
+
+        stats = self.stats()
+        snapshots = self.ap_snapshots()
+        detection_events = self.detection_events(limit=1000, descending=True)
+        open_alerts = self.correlated_alerts(status="open")
+        channels = sorted(
+            {
+                int(channel)
+                for snapshot in snapshots
+                for channel in _list(snapshot.get("channels"))
+                if isinstance(channel, int)
+            }
+        )
+        module_counts = Counter(str(event.get("module")) for event in detection_events)
+        signal_counts: Counter[str] = Counter()
+        for event in detection_events:
+            for signal in _list(event.get("signal_names")):
+                if isinstance(signal, str):
+                    signal_counts[signal] += 1
+        false_positive_candidates = [
+            _quality_alert_candidate(alert)
+            for alert in open_alerts
+            if str(alert.get("classification") or "info") != "evil_twin"
+            and len(_list(alert.get("contributing_modules"))) <= 1
+        ][:10]
+        latest_values = [
+            value
+            for value in _dict(stats.get("latest")).values()
+            if isinstance(value, (int, float))
+        ]
+        return {
+            "schema_version": self.schema_version(),
+            "sensor_health": {
+                "state_populated": bool(snapshots or detection_events or open_alerts),
+                "ap_count": stats["ap_count"],
+                "channel_count": len(channels),
+                "channels": channels,
+                "latest_observation": max(latest_values) if latest_values else None,
+                "runtime_quality": "populated" if snapshots else "empty",
+            },
+            "alert_quality": {
+                "raw_event_count": stats["raw_event_count"],
+                "alert_count": stats["alert_count"],
+                "classification_counts": stats["classification_counts"],
+                "top_noisy_modules": _top_counter(module_counts),
+                "top_noisy_signals": _top_counter(signal_counts),
+                "false_positive_candidate_count": len(false_positive_candidates),
+                "false_positive_candidates": false_positive_candidates,
+            },
+        }
+
     def _count(self, table: str) -> int:
         row = self._connection.execute(f"SELECT count(*) AS count FROM {table}").fetchone()
         return int(row["count"]) if row is not None else 0
@@ -654,6 +708,27 @@ def _stronger_classification(current: str, incoming: str) -> str:
     return incoming if rank.get(incoming, 0) >= rank.get(current, 0) else current
 
 
+def _quality_alert_candidate(alert: dict[str, object]) -> dict[str, object]:
+    return {
+        "alert_key": alert.get("alert_key"),
+        "bssid": alert.get("bssid"),
+        "ssid": alert.get("ssid"),
+        "classification": alert.get("classification"),
+        "final_score": alert.get("final_score"),
+        "count": alert.get("count"),
+        "contributing_modules": alert.get("contributing_modules", []),
+        "signal_names": alert.get("signal_names", []),
+    }
+
+
+def _top_counter(counter: Counter[str], *, limit: int = 5) -> list[dict[str, object]]:
+    return [
+        {"name": name, "count": count}
+        for name, count in counter.most_common(limit)
+        if name
+    ]
+
+
 def _clock_skew_ppm(payload: dict[str, object]) -> float | None:
     estimate = payload.get("clock_estimate")
     if isinstance(estimate, dict):
@@ -706,3 +781,7 @@ def _optional_str(value: object) -> str | None:
 
 def _list(value: object) -> list[object]:
     return value if isinstance(value, list) else []
+
+
+def _dict(value: object) -> dict[str, object]:
+    return value if isinstance(value, dict) else {}

@@ -425,3 +425,52 @@ Notes:
 - Current subpoint: `Etap 4B — Read-Only Operator Dashboard MVP`.
 - Dashboard is intentionally read-only; acknowledgement, config changes, and active verification remain later stages.
 - The UI uses plain CSS for the MVP to keep the frontend stack controllable before adding a component system.
+
+## 2026-05-09 — Etap 5A, Real-World Validation, Calibration & Product Confidence
+
+- Added `wiguard-evaluate-dataset` for real/local dataset validation without committing private PCAP files.
+- Added a schema-versioned dataset manifest format with:
+  - capture name,
+  - PCAP path,
+  - expected classification,
+  - scenario type,
+  - environment label,
+  - attack-present flag,
+  - optional duration/channels,
+  - expected modules/signals,
+  - source and limitations notes.
+- Added dataset-level report outputs for:
+  - clean false-positive rate,
+  - evil-twin detection rate,
+  - confusion matrix,
+  - module and signal counts,
+  - false-positive candidates,
+  - calibration thresholds and recommended profiles,
+  - clock-quality summaries.
+- Added conservative/balanced/sensitive offline calibration profiles.
+- Added `tests/pcap_fixtures/synthetic/dataset-manifest.json` as a dataset-style benchmark over curated synthetic fixtures.
+- Added `docs/evaluation/local-dataset.example.json` for local real-world captures that should stay outside Git.
+- Added runtime product-confidence visibility:
+  - `RuntimeStore.quality_summary()`,
+  - `GET /api/quality`,
+  - optional `GET /api/evaluation-summary` sourced from a configured `wiguard-evaluate-dataset` JSON report.
+- Added `wiguard-api --evaluation-report PATH` so the dashboard can show the latest evaluation summary without running detectors.
+- Expanded the dashboard Overview with runtime quality, noisy-module, false-positive-candidate, and evaluation-summary indicators.
+- Updated README, `config.yaml`, ignored local evaluation report storage under `data/evaluations/`, and refreshed the editable venv install.
+
+Validation:
+
+- Unit/integration suite `python -m unittest discover -s tests`: passing, 57 tests.
+- Fixture benchmark `wiguard-evaluate-fixtures tests/pcap_fixtures/synthetic/manifest.json`: passing, 5/5 scenarios.
+- Dataset benchmark `wiguard-evaluate-dataset tests/pcap_fixtures/synthetic/dataset-manifest.json --profile conservative --output /tmp/wiguard_dataset_report.json`: passing, 2/2 captures, clean false-positive rate `0.0`, evil-twin detection rate `1.0`.
+- Frontend `npm run typecheck && npm run build`: passing; Vite still reports one non-blocking chunk-size warning.
+- API smoke with `/tmp/wiguard_dashboard_demo.db` and `/tmp/wiguard_dataset_report.json`:
+  - `GET /api/quality` returned populated runtime quality, channels `[1]`, 51 raw events, and 1 `evil_twin` alert.
+  - `GET /api/evaluation-summary` returned the imported synthetic product-validation report.
+  - Dashboard served at `http://127.0.0.1:5173/` against API `http://127.0.0.1:8765/`.
+
+Notes:
+
+- Current subpoint: `Etap 5A — Real-World Validation, Calibration & Product Confidence`.
+- This stage deliberately improves product trust and measurement before ML or Active Verification.
+- Precise alert latency remains marked as unavailable in offline v1 reports; implementing timestamped detector events is the next measurement improvement.

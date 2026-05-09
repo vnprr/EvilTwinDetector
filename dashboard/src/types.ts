@@ -15,6 +15,74 @@ export type RuntimeStats = {
   latest: Record<string, number | null>;
 };
 
+export type QualitySummary = {
+  state_path: string;
+  schema_version: number;
+  sensor_health: {
+    state_populated: boolean;
+    ap_count: number;
+    channel_count: number;
+    channels: number[];
+    latest_observation: number | null;
+    runtime_quality: string;
+  };
+  alert_quality: {
+    raw_event_count: number;
+    alert_count: number;
+    classification_counts: Record<string, number>;
+    top_noisy_modules: CountItem[];
+    top_noisy_signals: CountItem[];
+    false_positive_candidate_count: number;
+    false_positive_candidates: QualityAlertCandidate[];
+  };
+};
+
+export type CountItem = {
+  name: string;
+  count: number;
+};
+
+export type QualityAlertCandidate = {
+  alert_key: string;
+  bssid: string;
+  ssid: string;
+  classification: Classification;
+  final_score: number;
+  count: number;
+  contributing_modules: string[];
+  signal_names: string[];
+};
+
+export type EvaluationSummary = {
+  available: boolean;
+  report_path: string | null;
+  error?: string | null;
+  dataset?: {
+    name?: string;
+    description?: string;
+  };
+  profile?: string;
+  captures?: number;
+  success?: boolean;
+  summary?: {
+    clean?: {
+      false_positive_rate?: number | null;
+      false_positive_captures?: number;
+    };
+    evil_twin?: {
+      detection_rate?: number | null;
+      missed?: number;
+    };
+  };
+  calibration?: {
+    clock_quality?: {
+      aps_with_clock_estimate?: number;
+      aps_without_clock_estimate?: number;
+      median_residual_stddev_us?: number | null;
+    };
+  };
+};
+
 export type APListItem = {
   bssid: string;
   ssid: string;

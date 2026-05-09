@@ -263,6 +263,35 @@ h3 {
   background: var(--surface);
 }
 
+.quality-strip,
+.evaluation-panel {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.quality-item {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-strong);
+}
+
+.quality-item span {
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.quality-item strong {
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+}
+
 .panel-heading {
   display: flex;
   align-items: flex-start;
@@ -532,6 +561,8 @@ select {
   }
 
   .metrics-grid,
+  .quality-strip,
+  .evaluation-panel,
   .split {
     grid-template-columns: 1fr;
   }

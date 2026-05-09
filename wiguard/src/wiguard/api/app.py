@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Annotated
 
@@ -20,6 +21,7 @@ def create_app(
     *,
     state_path: Path | str = DEFAULT_STATE_PATH,
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS,
+    evaluation_report_path: Path | str | None = None,
 ) -> FastAPI:
     """Create the WiGuard read API.
 
@@ -34,6 +36,9 @@ def create_app(
     )
     app.state.state_path = Path(state_path)
     app.state.cors_origins = tuple(cors_origins)
+    app.state.evaluation_report_path = (
+        Path(evaluation_report_path) if evaluation_report_path is not None else None
+    )
     if cors_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -60,6 +65,48 @@ def create_app(
                 "state_path": str(app.state.state_path),
                 **store.stats(),
             }
+
+    @app.get("/api/quality")
+    def quality() -> dict[str, object]:
+        with _store(app) as store:
+            return {
+                "state_path": str(app.state.state_path),
+                **store.quality_summary(),
+            }
+
+    @app.get("/api/evaluation-summary")
+    def evaluation_summary() -> dict[str, object]:
+        report_path = app.state.evaluation_report_path
+        if report_path is None:
+            return {
+                "available": False,
+                "report_path": None,
+                "error": None,
+            }
+        if not report_path.exists():
+            return {
+                "available": False,
+                "report_path": str(report_path),
+                "error": "report_not_found",
+            }
+        try:
+            payload = json.loads(report_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            return {
+                "available": False,
+                "report_path": str(report_path),
+                "error": f"invalid_json: {exc}",
+            }
+        return {
+            "available": True,
+            "report_path": str(report_path),
+            "dataset": payload.get("dataset"),
+            "profile": payload.get("profile"),
+            "captures": payload.get("captures"),
+            "success": payload.get("success"),
+            "summary": payload.get("summary"),
+            "calibration": payload.get("calibration"),
+        }
 
     @app.get("/api/aps")
     def aps() -> dict[str, object]:

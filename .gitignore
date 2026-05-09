@@ -11,6 +11,7 @@ __pycache__/
 *.egg-info/
 data/raw/
 data/processed/
+data/evaluations/
 .wiguard/
 dashboard/node_modules/
 dashboard/dist/

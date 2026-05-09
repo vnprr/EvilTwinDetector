@@ -122,6 +122,31 @@ class RuntimeStoreTest(unittest.TestCase):
         self.assertEqual(timeline[0]["event_type"], "correlated_alert_opened")
         self.assertEqual(len(timeline), 1)
 
+    def test_quality_summary_reports_sensor_and_alert_noise_indicators(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with RuntimeStore(Path(directory) / "wiguard.db") as store:
+                store.upsert_ap_snapshot(
+                    {
+                        "bssid": "AA:BB:CC:DD:EE:FF",
+                        "ssid": "RuntimeNet",
+                        "channels": [1, 6],
+                        "frames": 10,
+                    },
+                    observed_at=100.0,
+                )
+                store.insert_detection_event(detection_event(), observed_at=110.0)
+                store.upsert_correlated_alert(correlated_alert(), observed_at=120.0)
+
+                summary = store.quality_summary()
+
+        self.assertEqual(summary["sensor_health"]["runtime_quality"], "populated")
+        self.assertEqual(summary["sensor_health"]["channels"], [1, 6])
+        self.assertEqual(summary["alert_quality"]["alert_count"], 1)
+        self.assertEqual(
+            summary["alert_quality"]["top_noisy_modules"][0]["name"],
+            "identity_verification",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

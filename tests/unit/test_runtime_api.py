@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -143,6 +144,63 @@ class RuntimeAPITest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertLessEqual(response.json()["count"], 2)
         self.assertTrue(response.json()["items"])
+
+    def test_quality_endpoint_returns_runtime_quality_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "runtime.db"
+            self._seed_correlated_fixture(state_path)
+            client = TestClient(create_app(state_path=state_path, cors_origins=()))
+
+            response = client.get("/api/quality")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["sensor_health"]["runtime_quality"], "populated")
+        self.assertEqual(payload["alert_quality"]["alert_count"], 1)
+        self.assertTrue(payload["alert_quality"]["top_noisy_modules"])
+
+    def test_evaluation_summary_endpoint_imports_configured_report(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = Path(directory) / "evaluation-report.json"
+            report_path.write_text(
+                json.dumps(
+                    {
+                        "dataset": {"name": "local-clean-smoke"},
+                        "profile": "conservative",
+                        "captures": 1,
+                        "success": True,
+                        "summary": {"clean": {"false_positive_rate": 0.0}},
+                        "calibration": {"clock_quality": {"aps_with_clock_estimate": 1}},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            client = TestClient(
+                create_app(
+                    state_path=Path(directory) / "runtime.db",
+                    cors_origins=(),
+                    evaluation_report_path=report_path,
+                )
+            )
+
+            response = client.get("/api/evaluation-summary")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["available"])
+        self.assertEqual(payload["dataset"]["name"], "local-clean-smoke")
+        self.assertEqual(payload["summary"]["clean"]["false_positive_rate"], 0.0)
+
+    def test_evaluation_summary_endpoint_is_optional(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            client = TestClient(
+                create_app(state_path=Path(directory) / "runtime.db", cors_origins=())
+            )
+
+            response = client.get("/api/evaluation-summary")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["available"])
 
     @staticmethod
     def _seed_correlated_fixture(state_path: Path) -> None:

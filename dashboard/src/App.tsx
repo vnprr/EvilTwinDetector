@@ -28,7 +28,9 @@ import type {
   APListItem,
   Classification,
   CorrelatedAlert,
+  EvaluationSummary,
   HealthPayload,
+  QualitySummary,
   RuntimeStats,
   TimelineEvent,
 } from "./types";
@@ -53,6 +55,8 @@ export function App() {
   const [view, setView] = useState<View>("overview");
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [stats, setStats] = useState<(RuntimeStats & { state_path: string }) | null>(null);
+  const [quality, setQuality] = useState<QualitySummary | null>(null);
+  const [evaluationSummary, setEvaluationSummary] = useState<EvaluationSummary | null>(null);
   const [aps, setAps] = useState<APListItem[]>([]);
   const [alerts, setAlerts] = useState<CorrelatedAlert[]>([]);
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
@@ -74,15 +78,19 @@ export function App() {
     if (statusFilter) query.set("status", statusFilter);
     const alertQuery = query.toString() ? `?${query.toString()}` : "";
     try {
-      const [nextHealth, nextStats, nextAps, nextAlerts, nextTimeline] = await Promise.all([
+      const [nextHealth, nextStats, nextQuality, nextEvaluation, nextAps, nextAlerts, nextTimeline] = await Promise.all([
         api.health(),
         api.stats(),
+        api.quality(),
+        api.evaluationSummary(),
         api.aps(),
         api.alerts(alertQuery),
         api.timeline(),
       ]);
       setHealth(nextHealth);
       setStats(nextStats);
+      setQuality(nextQuality);
+      setEvaluationSummary(nextEvaluation);
       setAps(nextAps);
       setAlerts(nextAlerts);
       setTimeline(limitTimeline(nextTimeline));
@@ -269,7 +277,7 @@ export function App() {
             </section>
 
             {view === "overview" && (
-              <Overview aps={aps} onSelect={(bssid) => { setSelectedBssid(bssid); setView("ap-detail"); }} />
+              <Overview aps={aps} quality={quality} evaluationSummary={evaluationSummary} onSelect={(bssid) => { setSelectedBssid(bssid); setView("ap-detail"); }} />
             )}
             {view === "alerts" && (
               <AlertsView
@@ -316,44 +324,93 @@ function Metric({ icon, label, value, hint }: { icon: ReactNode; label: string; 
   );
 }
 
-function Overview({ aps, onSelect }: { aps: APListItem[]; onSelect: (bssid: string) => void }) {
+function Overview({
+  aps,
+  quality,
+  evaluationSummary,
+  onSelect,
+}: {
+  aps: APListItem[];
+  quality: QualitySummary | null;
+  evaluationSummary: EvaluationSummary | null;
+  onSelect: (bssid: string) => void;
+}) {
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <div>
-          <h2>Access points</h2>
+    <>
+      <section className="quality-strip" aria-label="Runtime quality">
+        <QualityItem label="Runtime" value={quality?.sensor_health.runtime_quality ?? "unknown"} />
+        <QualityItem label="Channels" value={(quality?.sensor_health.channels ?? []).join(", ") || "-"} />
+        <QualityItem label="Noisy module" value={quality?.alert_quality.top_noisy_modules[0]?.name ?? "none"} />
+        <QualityItem label="FP candidates" value={quality?.alert_quality.false_positive_candidate_count ?? 0} />
+      </section>
+      <EvaluationPanel summary={evaluationSummary} />
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Access points</h2>
+          </div>
+          <Signal size={20} />
         </div>
-        <Signal size={20} />
-      </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Status</th>
-              <th>SSID</th>
-              <th>BSSID</th>
-              <th>Channel</th>
-              <th>RSSI</th>
-              <th>Frames</th>
-              <th>Last alert</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...aps].sort(apSort).map((ap) => (
-              <tr key={ap.bssid} onClick={() => onSelect(ap.bssid)}>
-                <td><StatusPill status={ap.status} /></td>
-                <td className="strong">{ap.ssid || "<hidden>"}</td>
-                <td><code>{ap.bssid}</code></td>
-                <td>{ap.channels.join(", ") || "-"}</td>
-                <td>{formatDbm(ap.avg_rssi_dbm ?? ap.last_rssi_dbm)}</td>
-                <td>{ap.total_frames}</td>
-                <td>{ap.last_alert ? `${statusCopy[ap.last_alert.classification]} · ${score(ap.last_alert.final_score)}` : "None"}</td>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>SSID</th>
+                <th>BSSID</th>
+                <th>Channel</th>
+                <th>RSSI</th>
+                <th>Frames</th>
+                <th>Last alert</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!aps.length && <div className="empty-state">No AP snapshots in the selected runtime database.</div>}
+            </thead>
+            <tbody>
+              {[...aps].sort(apSort).map((ap) => (
+                <tr key={ap.bssid} onClick={() => onSelect(ap.bssid)}>
+                  <td><StatusPill status={ap.status} /></td>
+                  <td className="strong">{ap.ssid || "<hidden>"}</td>
+                  <td><code>{ap.bssid}</code></td>
+                  <td>{ap.channels.join(", ") || "-"}</td>
+                  <td>{formatDbm(ap.avg_rssi_dbm ?? ap.last_rssi_dbm)}</td>
+                  <td>{ap.total_frames}</td>
+                  <td>{ap.last_alert ? `${statusCopy[ap.last_alert.classification]} · ${score(ap.last_alert.final_score)}` : "None"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!aps.length && <div className="empty-state">No AP snapshots in the selected runtime database.</div>}
+      </section>
+    </>
+  );
+}
+
+function QualityItem({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="quality-item">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function EvaluationPanel({ summary }: { summary: EvaluationSummary | null }) {
+  if (!summary?.available) {
+    return (
+      <section className="evaluation-panel">
+        <QualityItem label="Evaluation" value="not loaded" />
+        <QualityItem label="Clean FP rate" value="-" />
+        <QualityItem label="ET detection" value="-" />
+        <QualityItem label="Clock APs" value="-" />
+      </section>
+    );
+  }
+  return (
+    <section className="evaluation-panel">
+      <QualityItem label="Evaluation" value={summary.success ? "passing" : "review"} />
+      <QualityItem label="Clean FP rate" value={formatRate(summary.summary?.clean?.false_positive_rate)} />
+      <QualityItem label="ET detection" value={formatRate(summary.summary?.evil_twin?.detection_rate)} />
+      <QualityItem label="Clock APs" value={summary.calibration?.clock_quality?.aps_with_clock_estimate ?? 0} />
     </section>
   );
 }
@@ -534,6 +591,10 @@ function score(value: number): string {
 
 function formatDbm(value: number | null | undefined): string {
   return value === null || value === undefined ? "-" : `${Math.round(value)} dBm`;
+}
+
+function formatRate(value: number | null | undefined): string {
+  return value === null || value === undefined ? "-" : `${Math.round(value * 100)}%`;
 }
 
 function formatTime(epochSeconds: number): string {

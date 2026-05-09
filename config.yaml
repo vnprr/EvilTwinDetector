@@ -24,6 +24,7 @@ api:
   host: 127.0.0.1
   port: 8765
   state_path: .wiguard/wiguard.db
+  evaluation_report_path: null
   cors_origins: ["http://localhost:5173"]
 
 features:

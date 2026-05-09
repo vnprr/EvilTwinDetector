@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "name": "local-clean-smoke",
+  "description": "Example local manifest for real-world WiGuard validation. Keep private/raw pcaps outside Git.",
+  "captures": [
+    {
+      "name": "home-clean-channel-1",
+      "pcap": "/tmp/wiguard_alfa_beacons.pcap",
+      "expected_classification": "clean",
+      "scenario_type": "clean_long_capture",
+      "environment": "home",
+      "attack_present": false,
+      "duration_seconds": 600,
+      "channels": [1],
+      "expected_modules": [],
+      "expected_signals": [],
+      "source": "Local Alfa RTL8812AU passive capture",
+      "limitations": "Private local RF environment; do not commit the referenced pcap."
+    }
+  ]
+}

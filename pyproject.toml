@@ -18,6 +18,7 @@ dependencies = [
 [project.scripts]
 wiguard-analyze-pcap = "wiguard.pcap_analyzer:main"
 wiguard-api = "wiguard.api.server:main"
+wiguard-evaluate-dataset = "wiguard.evaluation.dataset:main"
 wiguard-evaluate-fixtures = "wiguard.evaluation.runner:main"
 wiguard-generate-fixtures = "wiguard.evaluation.synthetic:main"
 wiguard-scan = "wiguard.cli:main"

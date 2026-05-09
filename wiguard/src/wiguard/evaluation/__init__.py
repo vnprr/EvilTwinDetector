@@ -1,11 +1,16 @@
 """Evaluation harness for WiGuard detection fixtures."""
 
+from .dataset import DatasetCapture, DatasetManifest, evaluate_dataset, load_dataset_manifest
 from .fixtures import FixtureManifest, FixtureScenario, load_manifest
 
 __all__ = [
+    "DatasetCapture",
+    "DatasetManifest",
     "FixtureManifest",
     "FixtureScenario",
+    "evaluate_dataset",
     "evaluate_manifest",
+    "load_dataset_manifest",
     "load_manifest",
 ]
 

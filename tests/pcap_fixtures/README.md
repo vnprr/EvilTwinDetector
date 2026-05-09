@@ -9,4 +9,5 @@ Regenerate the synthetic set:
 ```bash
 wiguard-generate-fixtures tests/pcap_fixtures/synthetic
 wiguard-evaluate-fixtures tests/pcap_fixtures/synthetic/manifest.json
+wiguard-evaluate-dataset tests/pcap_fixtures/synthetic/dataset-manifest.json
 ```

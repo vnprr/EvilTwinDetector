@@ -111,6 +111,8 @@ Useful endpoints:
 - `GET /api/alerts/{alert_key}`
 - `GET /api/events`
 - `GET /api/timeline`
+- `GET /api/quality`
+- `GET /api/evaluation-summary`
 - `GET /api/stats`
 - `WS /ws/live`
 
@@ -162,6 +164,15 @@ wiguard-evaluate-fixtures tests/pcap_fixtures/synthetic/manifest.json
 ```
 
 The evaluation report checks expected classifications, modules, and signal names for clean and Evil-Twin-like scenarios. Synthetic fixtures are safe Scapy-generated management frames; raw real-world pcaps should stay outside Git unless they are explicitly sanitized.
+
+Evaluate a local real-world dataset without committing private pcaps:
+
+```bash
+.venv/bin/wiguard-evaluate-dataset docs/evaluation/local-dataset.example.json --profile conservative --output /tmp/wiguard_dataset_report.json
+.venv/bin/wiguard-api --state-path .wiguard/wiguard.db --evaluation-report /tmp/wiguard_dataset_report.json
+```
+
+The dataset report includes false-positive rate, evil-twin detection rate, a confusion matrix, module/signal counts, threshold calibration hints, and clock-quality summaries.
 
 ## Detection Foundation
 
