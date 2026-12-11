@@ -1,0 +1,40 @@
+
+=== P4 enrollment of a trusted AP with `enroll --duration 120` and default hopping
+   120 s: heard   30 beacons; enrolled=0; clock_skew_ppm=None
+   300 s: heard   74 beacons; enrolled=1; clock_skew_ppm=-7.500228374923701
+   600 s: heard  142 beacons; enrolled=1; clock_skew_ppm=-7.500019984396644
+  (lower bound: ignores iw retune time, USB resets, frame loss)
+
+=== P1 writer dedup when trusted_profile and duplicate_bssid both report Module.IDENTITY
+  flush 0: detectors=['duplicate_bssid', 'trusted_profile'] events_logged=2
+  flush 1: detectors=['duplicate_bssid', 'trusted_profile'] events_logged=2
+  flush 2: detectors=['duplicate_bssid', 'trusted_profile'] events_logged=2
+  flush 3: detectors=['duplicate_bssid', 'trusted_profile'] events_logged=2
+  flush 4: detectors=['duplicate_bssid', 'trusted_profile'] events_logged=2
+  detection_events rows=10, timeline 'detection' rows=10 (expected 2 and 2 if dedup worked)
+
+=== P2 lifetime-dominant IE: a same-BSSID replacement after a long clean period
+  after   1 min of the real AP: ie_fingerprint_changed fires after 1.0 min of the copy
+  after  10 min of the real AP: ie_fingerprint_changed fires after 10.2 min of the copy
+  after  60 min of the real AP: ie_fingerprint_changed fires after 60.4 min of the copy
+
+=== P3 environment detector on one dual-band network (3x 5 GHz + 2x 2.4 GHz radios)
+  00:11:22:dd:01:01 ch=(1,) suspicious 0.6 ('same_ssid_ie_fingerprint_outlier',)
+  00:11:22:dd:01:02 ch=(6,) suspicious 0.6 ('same_ssid_ie_fingerprint_outlier',)
+  (all five radios belong to one legitimate network)
+
+=== P5 one AP that moves 6 -> 11 -> 6 (auto channel) inside the 300-sample window
+  00:11:22:33:44:55 suspicious 0.7 ('duplicate_bssid_channel_conflict',)
+
+=== P6 one reboot of a trusted AP during a long run (sequence restart)
+  1 h after the reboot: info 0.42 ('sequence_backward_jump',)
+
+=== P10 open alert keeps the peak verdict but takes the current explanation
+  stored: classification=evil_twin score=0.865
+  explanation: Net (aa) produced detection signals. Weak evidence on its own.
+
+=== P12 hidden twin: SSID linking needs a named SSID
+  APs=1 ssid=''
+
+=== parser: radiotap-less frame and 6 GHz frequency
+  6 GHz (5955 MHz) frame -> channel None

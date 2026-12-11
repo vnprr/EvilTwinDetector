@@ -1,220 +1,172 @@
 # WiGuard
 
-WiGuard is a **passive, evidence-based Evil Twin detector prototype**. The current `main` includes monitor-mode capture, 802.11 feature extraction, identity and duplicate-BSSID signals, deauth/disassociation detection, same-SSID environment comparison, alert correlation, a persistent sensor, a read-only FastAPI API, and a basic React Blue dashboard.
+WiGuard is a **passive, explainable Evil Twin detector** for Wi-Fi. A monitor-mode
+adapter listens to beacons and deauthentication frames; four detectors look for
+evidence that an access point is impersonating another one; a correlation step
+combines that evidence into one verdict per AP (`info`, `suspicious`,
+`evil_twin`) with a plain-language explanation. A read-only API and a small
+Svelte panel show the results.
 
-**Status (26 October 2026):** the code last underwent documented local validation on 7 May 2026. Those historical test results must be rerun. A Red Team lab dashboard, automated real-RF experiments, active DHCP/DNS verification and ML are **not currently implemented on `main`**. No remote `claude/*` branch or pull request is available for merge.
+WiGuard never transmits. It does not associate, inject or deauthenticate, and it
+never touches the host's own Wi-Fi interface.
 
-## Current project documents
+## How detection works
 
-- [Implementation status and Red/Blue execution backlog](docs/PROJECT-ROADMAP.md) — **current operational plan**
-- [Engineering thesis outline and experimental methodology](docs/THESIS-PLAN.md) — **current thesis plan**
-- [Claude repo audit and testing prompt](docs/CLAUDE-REPO-AUDIT.md) — a runnable audit checklist
-- [Historical May 2026 development log](wiguard-dev-log.md)
-- [Historical project concept (v2)](wiguard-plan-v2.md) — **not a checklist of shipped features**
+| Detector | What it looks at | Needs enrollment |
+|---|---|---|
+| **Identity verification** | An enrolled AP whose IE fingerprint, clock skew, RSSI or sequence counter no longer matches its trusted profile; an *unknown* BSSID advertising an enrolled SSID. | yes |
+| **Duplicate BSSID** (part of identity) | Two interleaved TSF clocks, or the same BSSID beaconing on two channels at once: two radios behind one MAC address. | no |
+| **Environment anomaly** | An AP that differs from the majority of APs sharing its SSID (IE fingerprint, vendor OUIs, IE layout, beacon interval). | no |
+| **Deauth storm** | Bursts of deauthentication/disassociation frames, tracked as episodes. | no |
 
-The goal is a defensible engineering thesis: rigorously tested passive detection plus a **separate, controlled Red/Blue laboratory**, not an uncontrolled network disruption toolkit. The Red side must be disabled by default and bound to authorized laboratory hardware.
+Each signal has a severity (strength 1.0 / 0.6 / 0.3). A module contributes the
+strength of its strongest signal times its weight, and the module contributions
+are combined with a noisy-OR:
 
-## Current Hardware Decision
+```
+score = 1 − Π (1 − weight_m × strength_m)
+```
 
-- Capture adapter: `wlx00c0cab6d8f3` / Alfa RTL8812AU
-- Driver: kernel `rtw88_8812au`
-- Internal Wi-Fi: `wlo1`, left connected and untouched
-- Working mode: direct monitor mode on `wlx00c0cab6d8f3`
-- Avoid: `airmon-ng check kill`
+With the default weights one module alone can reach `suspicious` but never
+`evil_twin`; two independent modules at full strength reach `evil_twin`. The
+score is a heuristic ranking, **not** a calibrated probability. A deauth storm
+against the real AP is linked to a twin advertising the same SSID, which is the
+classic attack: push clients off the real network, catch them on the copy.
 
-The hardware validation report lives in `docs/hardware/alfa-rtl8812au.md`.
+Every alert also has a **role**. `suspect`: the AP looks like an impostor.
+`target`: the only evidence is a deauthentication storm forged with this AP's
+BSSID, so the AP is being attacked rather than attacking.
 
-## Run A Passive Scan
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Folders
+
+| Folder | What is in it |
+|---|---|
+| `backend/` | the Python program (`wiguard/`), its tests, `config.yaml`, `requirements.txt` |
+| `frontend/` | the read-only panel: Svelte 5, Tailwind, shadcn-svelte components |
+| `experiments/` | scripts for experiments: hopping simulation, lab trial controller, card check |
+| `docs/` | architecture, thesis plan, audits, measurements, hardware notes |
+
+## Install
+
+Python 3.12+ and Node 20+.
 
 ```bash
-source .venv/bin/activate
-sudo .venv/bin/wiguard-scan --duration 20 --dwell 0.5
+make install   # backend/.venv from backend/requirements.txt, then npm ci in frontend/
 ```
 
-For machine-readable output:
+Every Python dependency is pinned in `backend/requirements.txt` and every
+frontend dependency in `frontend/package-lock.json`. All `wiguard` commands
+are run from the `backend` folder as `python -m wiguard`.
+
+## Try it without hardware
+
+Synthetic scenarios (correctly formed 802.11 frames in pcap files) are in
+`backend/tests/pcap_fixtures/synthetic`:
 
 ```bash
-sudo .venv/bin/wiguard-scan --duration 20 --json
+cd backend
+.venv/bin/python -m wiguard fixtures evaluate tests/pcap_fixtures/synthetic/manifest.json
 ```
-
-For feature-level summaries during live capture:
 
 ```bash
-sudo .venv/bin/wiguard-scan --duration 20 --features --json
+make demo                      # replay the classic Evil Twin scenario and serve the API
+cd frontend && npm run dev     # http://127.0.0.1:5173
 ```
 
-To learn a trusted identity baseline from a known-good passive scan:
+## Live use
+
+Hardware: Alfa RTL8812AU (`rtw_8812au` driver) switched directly to monitor
+mode; see [docs/hardware/alfa-rtl8812au.md](docs/hardware/alfa-rtl8812au.md).
+Set `capture.interface` and `capture.internal_interface` in `backend/config.yaml`.
+Listen on the channels of the protected network only (see *Limitations*).
 
 ```bash
-sudo .venv/bin/wiguard-scan --duration 60 --features --identity-baseline .wiguard/identity-baselines.json --identity-learn --json
+cd backend
+# 1. Record trusted profiles of your own network while it is known-good.
+#    Every radio of the named SSID is enrolled; running it again for another
+#    SSID adds to the file instead of replacing it.
+sudo .venv/bin/python -m wiguard enroll --duration 120 --ssid MyNetwork --channels 6,36
+
+# 2a. A short scan with a printed report ...
+sudo .venv/bin/python -m wiguard scan --duration 60 --channels 6,36
+
+# 2b. ... or the long-running sensor feeding the panel.
+sudo .venv/bin/python -m wiguard sensor --channels 6,36
+.venv/bin/python -m wiguard api
 ```
 
-To monitor later scans against that trusted baseline:
+Capture failures are errors, never empty results: if the card leaves monitor
+mode (the RTL8812AU sometimes resets on USB), WiGuard puts it back three times
+and then stops with exit code 1; a run without a single packet also fails.
+
+`scan`, `sensor` and a live `enroll` accept `--save-pcap FILE`. Next to the
+pcap WiGuard writes `FILE.meta.json` with the git commit, configuration, hash
+of the trusted profiles, kernel, driver and channels, so the run can be
+replayed and traced later.
+
+## Lab trials (thesis experiments)
+
+Only in an isolated lab with your own APs.
 
 ```bash
-sudo .venv/bin/wiguard-scan --duration 20 --features --identity-baseline .wiguard/identity-baselines.json --json
+cd backend
+# one trial: sensor + rogue AP (hostapd on a second adapter) + ground_truth.json
+sudo PYTHONPATH=. .venv/bin/python ../experiments/lab_trial.py --trial-id A1-01 \
+    --scenario A1 --hostapd-conf /path/to/rogue-hostapd.conf --legit-bssid ... --rogue-bssid ... \
+    --channels 6 --output ../trials
+
+# score every trial for WiGuard and the baseline B0 (unknown BSSID for a known SSID)
+.venv/bin/python -m wiguard evaluate ../trials --profiles profiles.json --output ../results
 ```
 
-The JSON output contains capture metrics plus the aggregated AP state:
+`evaluate` writes `trials.csv` (one row per trial and method: detected, TTD,
+false positives, cause of a miss) and `summary.csv` (per scenario and method:
+detections, median and max TTD, FP/h). The counting rules are in
+`backend/wiguard/evaluation/trials.py`.
 
-```json
-{
-  "capture": {
-    "channels_attempted": 3,
-    "channels_tuned": 3,
-    "channel_errors": [],
-    "packets_seen": 175,
-    "observations_seen": 166
-  },
-  "access_points": [
-    {
-      "ssid": "ExampleNet",
-      "bssid": "aa:bb:cc:dd:ee:ff",
-      "channels": [1],
-      "frames": 42,
-      "last_rssi_dbm": -45,
-      "clock_samples": 42
-    }
-  ]
-}
-```
+## Commands
 
-The scan is passive. It does not associate, deauthenticate, inject frames, or touch the internal Wi-Fi adapter.
+| Command | Purpose |
+|---|---|
+| `scan` | short live scan, prints APs and alerts |
+| `sensor` | continuous capture into the SQLite state database |
+| `enroll` | trusted profiles from a live capture (`--duration`) or a pcap (`--pcap`) |
+| `analyze PCAP` | offline analysis of a capture |
+| `replay PCAP` | offline analysis into a state database, on the sensor's schedule |
+| `evaluate DIR` | score recorded lab trials (WiGuard and baseline B0) |
+| `api` | read-only HTTP API (OpenAPI docs at `/docs`) |
+| `fixtures generate DIR` / `fixtures evaluate MANIFEST` | synthetic scenarios and their scoring |
 
-## Run The Sensor Runtime
-
-`wiguard-sensor` is the first long-running runtime mode. It uses the same passive capture and detection pipeline as `wiguard-scan`, then persists AP snapshots, raw detection events, correlated alerts, and timeline events to SQLite.
-
-```bash
-sudo .venv/bin/wiguard-sensor --duration 300 --state-path .wiguard/wiguard.db
-```
-
-For machine-readable operational output, emit one JSON line per flush:
-
-```bash
-sudo .venv/bin/wiguard-sensor --duration 300 --json-events --quiet
-```
-
-Important runtime defaults:
-
-- state database: `.wiguard/wiguard.db`
-- flush interval: `5` seconds
-- correlated alert cooldown: `300` seconds
-- runtime correlation window: `300` seconds
-- runtime state remains local and ignored by Git
-
-The sensor is still passive. It uses the Alfa adapter for monitor-mode capture, restores it on exit, and keeps `wlo1` as the protected internet interface.
-
-## Run The Runtime API
-
-`wiguard-api` exposes a local read-only FastAPI backend over the SQLite runtime state produced by `wiguard-sensor`.
-
-```bash
-.venv/bin/wiguard-api --state-path .wiguard/wiguard.db --host 127.0.0.1 --port 8765
-```
-
-Useful endpoints:
-
-- `GET /api/health`
-- `GET /api/aps`
-- `GET /api/aps/{bssid}`
-- `GET /api/aps/{bssid}/timeline`
-- `GET /api/alerts`
-- `GET /api/alerts/{alert_key}`
-- `GET /api/events`
-- `GET /api/timeline`
-- `GET /api/stats`
-- `WS /ws/live`
-
-The API does not start active verification, change thresholds, or touch Wi-Fi interfaces. It only reads persisted runtime state and initializes an empty schema if the database does not exist yet.
-
-## Run The Operator Dashboard
-
-The dashboard is a read-only React operator console backed by `wiguard-api`.
-
-```bash
-cd dashboard
-npm install
-npm run dev -- --host 127.0.0.1
-```
-
-The frontend reads `VITE_WIGUARD_API_BASE`, defaulting to `http://127.0.0.1:8765`. For a local demo with synthetic data:
-
-```bash
-.venv/bin/python experiments/create_dashboard_demo_db.py --output /tmp/wiguard_dashboard_demo.db
-.venv/bin/wiguard-api --state-path /tmp/wiguard_dashboard_demo.db --host 127.0.0.1 --port 8765
-```
-
-Then open the Vite URL from `npm run dev`. The first screen is the operator dashboard: AP overview, alert inspection, AP detail, and live activity timeline.
-
-## Analyze A PCAP
-
-Use the offline analyzer for repeatable feature extraction on saved captures:
-
-```bash
-.venv/bin/wiguard-analyze-pcap /tmp/wiguard_alfa_beacons.pcap --min-clock-samples 3
-```
-
-It extracts:
-
-- IE sequence signatures and stable SHA-256 IE fingerprint hashes
-- Vendor OUIs from vendor-specific IE `221`
-- RSSI statistics, beacon timing jitter, and sequence-number continuity
-- Clock-skew regression when enough TSF samples exist
-- Deauthentication and disassociation counters
-- Same-SSID environment anomaly signals from peer comparison
-
-## Evaluate Fixtures
-
-Generate safe synthetic fixtures and run the repeatable detector benchmark:
-
-```bash
-wiguard-generate-fixtures tests/pcap_fixtures/synthetic
-wiguard-evaluate-fixtures tests/pcap_fixtures/synthetic/manifest.json
-```
-
-The evaluation report checks expected classifications, modules, and signal names for clean and Evil-Twin-like scenarios. Synthetic fixtures are safe Scapy-generated management frames; raw real-world pcaps should stay outside Git unless they are explicitly sanitized.
-
-## Detection Foundation
-
-The first detection module is `APIdentityVerifier`. It compares a stable per-BSSID baseline against later AP feature summaries and emits explainable signals for:
-
-- IE fingerprint changes
-- clock-skew changes beyond a ppm threshold
-- strong RSSI profile shifts
-- sequence-number resets/backward jumps
-- simultaneous duplicate-BSSID residual clusters
-
-Trusted baselines are explicit. Use `--identity-learn` only during a known-good capture; monitor mode does not auto-learn unknown BSSIDs. This avoids silently trusting a suspicious AP seen during an attack window.
-
-`DuplicateBSSIDDetector` is part of identity verification. It uses rolling AP TSF samples to find two residual clusters for one BSSID and requires confirmation from clock profile, sequence interleaving, RSSI split, or IE fingerprint split before alerting.
-
-The second detection module is `DeauthStormDetector`. It consumes management-frame counters and emits explainable signals for:
-
-- high deauthentication/disassociation frame rates
-- broadcast deauth floods
-- targeted unicast bursts
-
-The third detection module is `EnvironmentAnomalyDetector`. It compares APs that advertise the same SSID and emits conservative peer-comparison signals for:
-
-- IE fingerprint minority profiles
-- vendor OUI outliers
-- IE element shape outliers
-- beacon interval outliers
-
-`CorrelationEngine` combines raw module alerts per BSSID and emits deduplicated `correlated_alerts` with:
-
-- final score from weighted module evidence
-- classification: `info`, `suspicious`, or `evil_twin`
-- contributing modules
-- a short human-readable explanation
-
-Live feature scans and pcap analysis include `deauth_alerts`, `identity_alerts`, `duplicate_bssid_alerts`, `environment_alerts`, and `correlated_alerts` in JSON output.
+`backend/config.yaml` is validated on load (unknown keys and out-of-range
+values are errors). Precedence: command-line option, then `config.yaml`, then
+the built-in default.
 
 ## Development
 
 ```bash
-source .venv/bin/activate
-pip install -e .
-python -m unittest discover -s tests
+make check     # ruff, mypy --strict, pytest; svelte-check and vitest
+make openapi   # after changing the API: refresh frontend/openapi.json
 ```
+
+## Limitations
+
+- **Channel hopping hides deauth storms.** Rates are frames per second over a
+  10 s window of wall-clock time. With all 38 channels the sensor listens on
+  one channel 0.5 s out of ~21 s, and a storm never reaches the threshold
+  (`experiments/hopping_simulation.py`). Listen on the protected network's
+  channels only.
+- Synthetic scenarios validate detector logic, not radio reality.
+- The score is a heuristic ranking, not a calibrated probability.
+- First real-hardware check: [docs/measurements/2026-12-11-nasluch-domowy-15min.md](docs/measurements/2026-12-11-nasluch-domowy-15min.md)
+  (one 15 min run at home, not an FP/h estimate).
+
+## Project documents
+
+- [Architecture and detection logic](docs/ARCHITECTURE.md)
+- [Implementation status and roadmap](docs/PROJECT-ROADMAP.md)
+- [Thesis plan and experimental method](docs/THESIS-PLAN.md)
+- [Audit 04.11.2026: code, architecture, plan P0-P2](docs/audits/2026-11-04-05-plan-zmian-p0-p2.md)
+- [Code review and rebuild, 30.10.2026](docs/audits/2026-10-30-przebudowa.md)
+- Historical: [May 2026 development log](docs/history/wiguard-dev-log.md), [original concept v2](docs/history/wiguard-plan-v2.md) (not a list of shipped features)
