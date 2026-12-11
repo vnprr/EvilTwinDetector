@@ -55,6 +55,13 @@ class MonitorAdapter:
         result = _run("iw", "dev", self.interface, "set", "channel", str(channel), check=False)
         return None if result.returncode == 0 else result.stderr.strip() or "unknown error"
 
+    def in_monitor_mode(self) -> bool:
+        """The adapter still exists and is in monitor mode (a USB reset brings it back managed)."""
+        if not _interface_exists(self.interface):
+            return False
+        result = _run("iw", "dev", self.interface, "info", check=False)
+        return "type monitor" in result.stdout
+
     def internal_connected(self) -> bool:
         if shutil.which("nmcli") is None:
             return True  # cannot tell without NetworkManager; do not block the run
