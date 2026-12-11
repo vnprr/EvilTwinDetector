@@ -17,7 +17,7 @@ from rich.logging import RichHandler
 from wiguard.analysis import analyze_pcap
 from wiguard.capture import AdapterError, ChannelHoppingCapture
 from wiguard.config import ConfigError, WiGuardConfig, load_config
-from wiguard.detection import ProfileError, TrustedProfile, TrustedProfileStore, enroll
+from wiguard.detection import ProfileError, TrustedProfile, TrustedProfileStore, enroll, merge
 from wiguard.pipeline import DetectionPipeline, PipelineResult
 from wiguard.runtime import RecordSummary, Sensor, StateWriter, StoreError, replay_pcap
 
@@ -187,15 +187,30 @@ def enroll_profiles(
         result = pipeline.evaluate()
 
     identity = config.detection.identity
-    profiles: list[TrustedProfile] = enroll(
-        result.access_points, min_frames=min_frames or identity.enrollment_min_frames
-    )
     if ssid:
-        profiles = [profile for profile in profiles if profile.ssid in ssid]
-    TrustedProfileStore(identity.trusted_profiles_path).save(profiles)
-    report.print_enrolled(
-        profiles, identity.trusted_profiles_path, len(result.access_points) - len(profiles)
-    )
+        # Every radio of the named networks is enrolled once the identity detector would
+        # compare it (identity.min_frames). Dropping weak radios would turn them into
+        # "unknown BSSID with a trusted SSID" alerts on the operator's own router.
+        seen = {ap.ssid for ap in result.access_points}
+        missing = [name for name in ssid if name not in seen]
+        if missing:
+            raise typer.BadParameter(
+                f"not heard during enrollment: {', '.join(missing)}", param_hint="--ssid"
+            )
+        candidates = [ap for ap in result.access_points if ap.ssid in ssid]
+        threshold = min_frames or identity.min_frames
+    else:
+        candidates = list(result.access_points)
+        threshold = min_frames or identity.enrollment_min_frames
+    profiles: list[TrustedProfile] = enroll(candidates, min_frames=threshold)
+    too_weak = [ap for ap in candidates if ap.frames < threshold]
+    if not profiles:
+        raise typer.BadParameter(
+            f"no AP reached {threshold} frames; capture longer or only on your network's channels"
+        )
+    store = TrustedProfileStore(identity.trusted_profiles_path)
+    store.save(merge(store.load(), profiles))
+    report.print_enrolled(profiles, identity.trusted_profiles_path, too_weak, threshold)
 
 
 # --- saved captures ---------------------------------------------------------------------

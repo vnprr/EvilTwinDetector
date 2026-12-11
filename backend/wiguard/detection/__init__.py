@@ -5,7 +5,7 @@ from .duplicate import DuplicateBSSIDDetector
 from .environment import EnvironmentAnomalyDetector
 from .events import DetectionEvent, Module, Severity, Signal
 from .identity import IdentityVerifier
-from .profiles import ProfileError, TrustedProfile, TrustedProfileStore, enroll
+from .profiles import ProfileError, TrustedProfile, TrustedProfileStore, enroll, merge
 
 __all__ = [
     "DeauthStormDetector",
@@ -20,4 +20,5 @@ __all__ = [
     "TrustedProfile",
     "TrustedProfileStore",
     "enroll",
+    "merge",
 ]

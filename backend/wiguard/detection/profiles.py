@@ -69,6 +69,13 @@ def enroll(
     ]
 
 
+def merge(old: Iterable[TrustedProfile], new: Iterable[TrustedProfile]) -> list[TrustedProfile]:
+    """Combine two enrollments; a BSSID enrolled again takes its newer profile."""
+    by_bssid = {profile.bssid: profile for profile in old}
+    by_bssid.update((profile.bssid, profile) for profile in new)
+    return list(by_bssid.values())
+
+
 class TrustedProfileStore:
     def __init__(self, path: Path | str) -> None:
         self.path = Path(path)

@@ -14,6 +14,7 @@ from rich.text import Text
 from wiguard.correlation import CorrelatedAlert
 from wiguard.detection import TrustedProfile
 from wiguard.evaluation.fixtures import VERDICTS
+from wiguard.features import APSummary
 from wiguard.pipeline import PipelineResult
 
 console = Console()
@@ -75,7 +76,9 @@ def print_alerts(alerts: Sequence[CorrelatedAlert]) -> None:
         console.print(Padding(alert.explanation, (0, 0, 1, 2)))
 
 
-def print_enrolled(profiles: Sequence[TrustedProfile], path: Path, skipped: int) -> None:
+def print_enrolled(
+    profiles: Sequence[TrustedProfile], path: Path, too_weak: Sequence[APSummary], threshold: int
+) -> None:
     table = Table(title="Trusted profiles", title_justify="left", header_style="bold")
     for column in ("SSID", "BSSID", "Frames", "Skew ppm"):
         table.add_column(column)
@@ -84,8 +87,11 @@ def print_enrolled(profiles: Sequence[TrustedProfile], path: Path, skipped: int)
         table.add_row(profile.ssid or "<hidden>", profile.bssid, str(profile.frames), skew)
     console.print(table)
     console.print(f"Enrolled {len(profiles)} trusted profile(s) into {path}.")
-    if skipped:
-        console.print(f"[yellow]Skipped {skipped} AP(s)[/] (too few frames or not in --ssid).")
+    for ap in too_weak:
+        console.print(
+            f"[yellow]Not enrolled:[/] {ap.ssid or '<hidden>'} {ap.bssid} "
+            f"({ap.frames} of {threshold} frames). Capture longer or on its channel."
+        )
 
 
 def print_evaluation(report: dict[str, Any]) -> None:

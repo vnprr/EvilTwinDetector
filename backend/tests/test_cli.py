@@ -60,3 +60,34 @@ def test_configuration_errors_exit_with_status_2(tmp_path, capsys) -> None:
     code, out = run(capsys, "--config", str(bad), "fixtures", "evaluate", str(MANIFEST))
     assert code == 2
     assert "capture.dwell" in out
+
+
+def test_enroll_by_ssid_merges_with_earlier_profiles(tmp_path, capsys) -> None:
+    """Enrolling a second network keeps the first one (profiles are merged by BSSID)."""
+    profiles = tmp_path / "profiles.json"
+    code, _ = run(capsys, "enroll", "--pcap", str(FIXTURES / "enroll_home.pcap"),
+                  "--ssid", "HomeNet", "--output", str(profiles))  # fmt: skip
+    assert code == 0
+    code, out = run(capsys, "enroll", "--pcap", str(FIXTURES / "clean_enterprise_same_ssid.pcap"),
+                    "--ssid", "CorpNet", "--output", str(profiles))  # fmt: skip
+    assert code == 0 and "Enrolled 3 trusted profile" in out
+    saved = json.loads(profiles.read_text())["profiles"]
+    assert sorted({profile["ssid"] for profile in saved}) == ["CorpNet", "HomeNet"]
+    assert len(saved) == 4
+
+
+def test_enroll_rejects_an_ssid_that_was_not_heard(tmp_path, capsys) -> None:
+    profiles = tmp_path / "profiles.json"
+    code, out = run(capsys, "enroll", "--pcap", str(FIXTURES / "enroll_home.pcap"),
+                    "--ssid", "HomeNett", "--output", str(profiles))  # fmt: skip
+    assert code == 2 and "HomeNett" in out
+    assert not profiles.exists()
+
+
+def test_enroll_fails_when_no_ap_has_enough_frames(tmp_path, capsys) -> None:
+    """An empty profile file would silently disable identity checks, so it is an error."""
+    profiles = tmp_path / "profiles.json"
+    code, out = run(capsys, "enroll", "--pcap", str(FIXTURES / "enroll_home.pcap"),
+                    "--ssid", "HomeNet", "--min-frames", "100",
+                    "--output", str(profiles))  # fmt: skip
+    assert code == 2 and "no AP reached 100 frames" in out
