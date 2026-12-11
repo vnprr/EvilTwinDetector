@@ -19,6 +19,7 @@ from wiguard.capture import AdapterError, ChannelHoppingCapture
 from wiguard.config import ConfigError, WiGuardConfig, load_config
 from wiguard.detection import ProfileError, TrustedProfile, TrustedProfileStore, enroll, merge
 from wiguard.pipeline import DetectionPipeline, PipelineResult
+from wiguard.runmeta import write_run_metadata
 from wiguard.runtime import RecordSummary, Sensor, StateWriter, StoreError, replay_pcap
 
 from . import report
@@ -119,6 +120,7 @@ def scan(
     config = _settings(ctx, iface=iface, channels=channels, dwell=dwell, profiles=profiles)
     pipeline = DetectionPipeline.from_config(config)
     capture = ChannelHoppingCapture(config.capture)
+    _describe_capture(save_pcap, config, "scan")
     with stderr.status(f"Scanning {len(config.capture.channels)} channels for {duration:g} s ..."):
         capture.run(pipeline.process, duration_seconds=duration, save_to=save_pcap)
     _output(pipeline.evaluate(), as_json, capture=capture.stats.to_dict())
@@ -145,6 +147,7 @@ def sensor(
         print(json.dumps({"event": "flush", "at": time.time(), **summary.to_dict()}), flush=True)
 
     runner = Sensor(config, on_flush=json_line if as_json else None)
+    _describe_capture(save_pcap, config, "sensor")
     logging.info("Sensor writing to %s (Ctrl+C to stop).", runner.state_path)
     final = runner.run(duration_seconds=duration, save_to=save_pcap)
     logging.info("Stopped: %d APs, %d open alert(s).", final.access_points, final.open_alerts)
@@ -180,6 +183,7 @@ def enroll_profiles(
         result = analyze_pcap(pcap, config, trusted_profiles=[])
     else:
         pipeline = DetectionPipeline(config)  # no profiles: they are what we are creating
+        _describe_capture(save_pcap, config, "enroll")
         with stderr.status(f"Capturing for {duration:g} s; keep the environment known-good ..."):
             ChannelHoppingCapture(config.capture).run(
                 pipeline.process, duration_seconds=duration, save_to=save_pcap
@@ -295,7 +299,51 @@ def fixtures_evaluate(
         raise typer.Exit(1)
 
 
+@app.command()
+def evaluate(
+    ctx: typer.Context,
+    trials: Annotated[
+        Path, typer.Argument(exists=True, file_okay=False, help="Folder of recorded trials.")
+    ],
+    output: Annotated[Path, typer.Option(help="Folder for the CSV results.")] = Path("results"),
+    profiles: Profiles = None,
+) -> None:
+    """Score recorded lab trials (ground_truth.json + pcap) for WiGuard and baseline B0."""
+    from wiguard.evaluation.trials import (
+        METHODS,
+        load_trials,
+        replay_trial,
+        score_trial,
+        summarize,
+        write_csv,
+    )
+
+    config = _settings(ctx, profiles=profiles)
+    trusted = TrustedProfileStore(config.detection.identity.trusted_profiles_path).load()
+    if not trusted:
+        raise typer.BadParameter(
+            "no trusted profiles; enroll the lab AP first", param_hint="--profiles"
+        )
+    results = []
+    for pcap, trial in load_trials(trials):
+        replayed = replay_trial(pcap, trial, config, trusted)
+        results += [score_trial(trial, replayed, method) for method in METHODS]
+    summary = summarize(results)
+    write_csv(output / "trials.csv", [result.to_dict() for result in results])
+    write_csv(output / "summary.csv", summary)
+    write_run_metadata(output / "summary.csv", config, command="evaluate", trials=str(trials))
+    report.print_summary(summary)
+    report.console.print(f"Wrote {output / 'trials.csv'} and {output / 'summary.csv'}.")
+
+
 # --- helpers ----------------------------------------------------------------------------
+
+
+def _describe_capture(save_pcap: Path | None, config: WiGuardConfig, command: str) -> None:
+    """Record code, config and hardware next to a saved capture (before capturing)."""
+    if save_pcap is not None:
+        save_pcap.parent.mkdir(parents=True, exist_ok=True)
+        write_run_metadata(save_pcap, config, command=command)
 
 
 def _output(result: PipelineResult, as_json: bool, **extra: Any) -> None:

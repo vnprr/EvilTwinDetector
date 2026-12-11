@@ -97,7 +97,9 @@ class APProfile:
         if frame.rssi_dbm is not None:
             self.last_rssi_dbm = frame.rssi_dbm
             self._rssi.append(frame.rssi_dbm)
-        if frame.sequence_number is not None:
+        # Only beacons: many APs number probe responses with a separate counter, and mixing
+        # the two produced false "backward jumps" on real hardware (audit 04.11, P0-3).
+        if frame.sequence_number is not None and frame.kind == "beacon":
             self._sequence.add(frame.sequence_number)
         if frame.ap_tsf_us is not None:
             self._clock.add(frame.timestamp, frame.ap_tsf_us)

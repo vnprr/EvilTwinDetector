@@ -94,6 +94,15 @@ def print_enrolled(
         )
 
 
+def print_summary(rows: Sequence[dict[str, Any]]) -> None:
+    table = Table(title="Lab trials", title_justify="left", header_style="bold")
+    for column in rows[0]:
+        table.add_column(column)
+    for row in rows:
+        table.add_row(*("-" if value is None else str(value) for value in row.values()))
+    console.print(table)
+
+
 def print_evaluation(report: dict[str, Any]) -> None:
     table = Table(title="Scenarios", title_justify="left", header_style="bold")
     for column in ("", "Scenario", "Expected", "Observed", "Score"):

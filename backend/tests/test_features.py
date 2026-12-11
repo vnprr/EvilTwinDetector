@@ -254,3 +254,14 @@ def test_disruption_rates_use_a_sliding_window() -> None:
     assert stats.total == 51
     assert stats.rate_per_s == pytest.approx(0.1)  # the burst left the window
     assert stats.unicast_rate_per_s == pytest.approx(0.1)
+
+
+def test_probe_responses_do_not_count_as_sequence_jumps() -> None:
+    """Probe responses often have their own counter; mixing it with beacons faked jumps."""
+    tracker = APTracker(window_size=300, clock_min_samples=50)
+    for i in range(20):
+        tracker.add(beacon(i, sequence_number=1000 + i))
+        tracker.add(beacon(i, sequence_number=10 + i, kind="probe_response"))
+    (summary,) = tracker.summaries()
+    assert summary.sequence.backward_jumps == 0
+    assert summary.sequence.samples == 20
