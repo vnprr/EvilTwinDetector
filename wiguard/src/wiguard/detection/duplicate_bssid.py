@@ -346,7 +346,10 @@ def _fit(
     slope = sum(x * y for x, y in zip(centered_x, centered_y)) / ss_xx
     intercept = y_mean - slope * x_mean
     residuals = [y - (slope * x + intercept) for x, y in zip(xs, ys)]
-    residual_stddev = math.sqrt(sum(value * value for value in residuals) / len(residuals))
+    # (n - 2) degrees of freedom: unbiased residual stddev for a linear fit.
+    residual_stddev = math.sqrt(
+        sum(value * value for value in residuals) / max(1, len(residuals) - 2)
+    )
     return _LinearFit(
         sample_count=len(samples),
         slope=slope,

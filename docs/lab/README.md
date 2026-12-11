@@ -4,6 +4,10 @@ Ten katalog opisuje powtarzalne badania laboratoryjne dla WiGuard. Celem nie jes
 
 WiGuard pozostaje pasywnym sensorem. Alfa RTL8812AU pracuje jako karta monitorujaca, a wewnetrzne `wlo1` sluzy tylko do internetu i nie jest przelaczane. Funkcje laboratoryjne takie jak deauth sa traktowane jako zrodlo autoryzowanego ruchu testowego wykonywane poza WiGuard; WiGuard ma je wykryc, zapisac i pokazac w API/dashboardzie.
 
+> **Zacznij od słownika:** [concepts.md](concepts.md) tłumaczy wszystkie pojęcia
+> techniczne, narzędzia i biblioteki używane w eksperymentach. Pozostałe playbooki
+> odwołują się do niego zamiast powtarzać definicje.
+
 ## Kolejnosc badan
 
 1. [00 Lab Safety And Topology](00-lab-safety-and-topology.md)

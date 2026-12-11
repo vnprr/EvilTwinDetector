@@ -1,5 +1,8 @@
 # 07 Parameter Calibration Guide
 
+> Najpierw przeczytaj [concepts.md](concepts.md): profile kalibracji, false-positive rate,
+> detection rate, progi detekcji, config.yaml.
+
 ## Cel
 
 Ustalic, kiedy uzywac profili `conservative`, `balanced` i `sensitive`, oraz jak podejmowac decyzje o zmianie progow. Hipoteza: produkt biznesowy powinien domyslnie startowac konserwatywnie, a strojenie powinno wynikac z raportow datasetowych, nie z intuicji.
@@ -75,7 +78,9 @@ Reguly decyzyjne:
 
 1. Wybierz rekomendowany profil.
 2. Zapisz decyzje w dev-log i raporcie produktowym.
-3. Nie zmieniaj progow w kodzie bez dataset evidence.
+3. **Nie zmieniaj progów w kodzie bez dataset evidence.** Po wybraniu wartości wpisz je do
+   `config.yaml` (sekcje `detection.*`) — od teraz plik realnie nadpisuje domyślne progi, a
+   pojedynczy run możesz nadpisać flagą CLI. Dzięki temu kalibracja jest wersjonowalna.
 4. Zachowaj stare raporty do porownan regresyjnych.
 
 ## Ryzyka

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
+import logging
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -13,6 +13,8 @@ from typing import Any
 
 from wiguard.capture import CaptureConfig, WiGuardCaptureEngine
 from wiguard.capture.models import DEFAULT_ALFA_INTERFACE, DEFAULT_INTERNAL_INTERFACE, default_channels
+from wiguard.config import apply_config_defaults, channels_from_config, load_config
+from wiguard.logging_setup import configure_logging
 from wiguard.correlation import CorrelationEngine, events_from_alerts
 from wiguard.detection import (
     APIdentityVerifier,
@@ -25,6 +27,8 @@ from wiguard.features import APFeatureStateManager, FeatureExtractor, Management
 from wiguard.runtime.store import DEFAULT_STATE_PATH, RuntimeStore
 from wiguard.state import APStateManager
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class SensorRuntimeConfig:
@@ -36,6 +40,7 @@ class SensorRuntimeConfig:
     flush_interval_seconds: float = 5.0
     alert_cooldown_seconds: float = 300.0
     runtime_window_seconds: float = 300.0
+    retention_days: float | None = None
     window_size: int = 300
     min_clock_samples: int = 50
     identity_baseline: Path | None = None
@@ -97,14 +102,18 @@ class WiGuardSensor:
     def run(self) -> dict[str, object]:
         with RuntimeStore(self.config.state_path) as store:
             self.last_flush_monotonic = time.monotonic()
+            logger.info(
+                "sensor starting: iface=%s state=%s duration=%s",
+                self.config.capture.interface,
+                self.config.state_path,
+                self.config.duration_seconds,
+            )
 
             def on_channel(channel: int, ok: bool, error: str | None) -> None:
-                if self.config.quiet or self.config.json_events:
-                    return
                 if ok:
-                    print(f"[channel {channel:>3}] sensor listening")
+                    logger.debug("channel %s: sensor listening", channel)
                 else:
-                    print(f"[channel {channel:>3}] skipped: {error}", file=sys.stderr)
+                    logger.warning("channel %s skipped: %s", channel, error)
 
             def on_packet(packet: Any) -> None:
                 self._process_packet(packet)
@@ -118,18 +127,17 @@ class WiGuardSensor:
                     on_packet=on_packet,
                 )
             except KeyboardInterrupt:
-                print("\nInterrupted; interface restore attempted.", file=sys.stderr)
+                logger.warning("interrupted; interface restore attempted")
             finally:
                 self.flush(store)
 
             payload = self._final_payload(store)
-            if not self.config.quiet and not self.config.json_events:
-                print(
-                    "Sensor stopped: "
-                    f"{payload['ap_snapshots']} APs, "
-                    f"{payload['correlated_alerts']} correlated alerts, "
-                    f"state={self.config.state_path}"
-                )
+            logger.info(
+                "sensor stopped: %s APs, %s correlated alerts, state=%s",
+                payload["ap_snapshots"],
+                payload["correlated_alerts"],
+                self.config.state_path,
+            )
             return payload
 
     def flush(self, store: RuntimeStore) -> dict[str, object]:
@@ -163,6 +171,14 @@ class WiGuardSensor:
         ]
         if self.config.identity_learn and self.identity_store is not None:
             self.identity_store.save(self.identity_verifier.baselines())
+        if self.config.retention_days:
+            pruned = store.prune(retention_seconds=self.config.retention_days * 86400.0)
+            if pruned["detection_events"] or pruned["timeline_events"]:
+                logger.debug(
+                    "pruned %s detection events, %s timeline events beyond retention",
+                    pruned["detection_events"],
+                    pruned["timeline_events"],
+                )
         self.last_flush_monotonic = time.monotonic()
         payload = {
             "event": "sensor_flush",
@@ -226,8 +242,19 @@ class WiGuardSensor:
         }
 
 
+def _preparse_config_path(argv: list[str] | None) -> Path | None:
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config", type=Path, default=None)
+    args, _ = pre.parse_known_args(argv)
+    return args.config
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the long-running passive WiGuard sensor")
+    parser.add_argument("--config", type=Path, default=None, help="path to config.yaml (defaults to ./config.yaml if present)")
+    parser.add_argument("--log-level", default="INFO", help="logging level (DEBUG, INFO, WARNING, ERROR)")
+    parser.add_argument("--log-file", type=Path, default=None, help="optional log file path")
+    parser.add_argument("--retention-days", type=float, default=None, help="delete detection/timeline events older than N days each flush")
     parser.add_argument("--iface", default=DEFAULT_ALFA_INTERFACE, help="external Alfa capture interface")
     parser.add_argument("--internal-iface", default=DEFAULT_INTERNAL_INTERFACE, help="internal Wi-Fi interface that must stay connected")
     parser.add_argument("--duration", type=float, default=None, help="sensor duration in seconds; omit for continuous mode")
@@ -249,7 +276,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--duplicate-residual-gap-us", type=float, default=10_000.0, help="minimum TSF residual gap for duplicate-BSSID detection")
     parser.add_argument("--json-events", action="store_true", help="emit one JSON line per sensor flush")
     parser.add_argument("--quiet", action="store_true", help="suppress status output")
+    file_config = load_config(_preparse_config_path(argv))
+    apply_config_defaults(parser, file_config)
     args = parser.parse_args(argv)
+    configure_logging(args.log_level, args.log_file)
     if args.identity_learn and args.identity_baseline is None:
         parser.error("--identity-learn requires --identity-baseline")
     if args.flush_interval <= 0:
@@ -257,10 +287,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.runtime_window <= 0:
         parser.error("--runtime-window must be positive")
 
+    if args.channels:
+        channels = _parse_channels(args.channels)
+    else:
+        channels = channels_from_config(file_config) or default_channels()
     capture = CaptureConfig(
         interface=args.iface,
         internal_interface=args.internal_iface,
-        channels=_parse_channels(args.channels) if args.channels else default_channels(),
+        channels=channels,
         dwell_seconds=args.dwell,
     )
     sensor = WiGuardSensor(
@@ -271,6 +305,7 @@ def main(argv: list[str] | None = None) -> int:
             flush_interval_seconds=args.flush_interval,
             alert_cooldown_seconds=args.alert_cooldown,
             runtime_window_seconds=args.runtime_window,
+            retention_days=args.retention_days,
             window_size=args.window_size,
             min_clock_samples=args.min_clock_samples,
             identity_baseline=args.identity_baseline,

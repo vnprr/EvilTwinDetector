@@ -519,3 +519,25 @@ Notes:
 - Current subpoint: `Etap 5B — Laboratory Data Collection Playbooks & Calibration Runbooks`.
 - This stage intentionally adds professional evidence-collection workflows instead of new active RF features.
 - Deauth is treated as an authorized external lab stimulus; WiGuard remains passive and measures detection quality.
+
+## 2026-06-24 — Etap 6, Commercial Hardening: Config, Logging, Retention + Didactic Lab Playbooks
+
+- Made `config.yaml` authoritative. Added `wiguard/config.py` (PyYAML loader, dotted-path `get`, `apply_config_defaults`, `channels_from_config`) and wired it into `wiguard-scan`, `wiguard-sensor`, and `wiguard-api`. Precedence: hard-coded defaults < `config.yaml` < explicit CLI flags. Added `--config` to all three commands. Previously the config file was decorative and changed nothing.
+- Added structured logging (`wiguard/logging_setup.py`) with `--log-level` / `--log-file`. Converted diagnostic `print` calls in the scanner/sensor to logging and added monitor-mode lifecycle plus channel-error logging in the capture engine. Data output (JSON) stays on stdout; diagnostics go to the logger.
+- Added database retention: `RuntimeStore.prune(retention_seconds=...)` plus `--retention-days` in the sensor (applied each flush) so long-running deployments stay bounded. AP snapshots and the correlated-alert lifecycle are retained; only high-volume event logs are trimmed.
+- Hardened frame parsing: RSSI rejected outside -120..0 dBm; SSID capped at 32 bytes with NUL stripping.
+- Statistical correctness: residual standard deviation now uses (n-2) degrees of freedom in both clock-skew and duplicate-BSSID linear fits.
+- Removed unused empty stub packages `active/`, `ml/`, `utils/` (none were imported).
+- Added `pyyaml` to dependencies.
+- Tests: added `test_config.py`, `test_runtime_retention.py`, `test_frame_parser_validation.py`.
+- Documentation: added `docs/lab/concepts.md` (didactic glossary of every term, tool and library) and rewrote the experiment playbooks 01–06 (and refreshed 00/07) with: what/why, concepts, hardware/software requirements (attacker card specs — AP/master mode for `hostapd`, injection for `aireplay-ng`; chipsets AR9271/MT7612U/RTL8812AU), precise step-by-step procedure, pitfalls, success criteria, and thesis deliverables. Deauth generation is documented as an authorized lab stimulus via `aireplay-ng`; WiGuard stays passive.
+
+Validation:
+
+- Unit/integration suite `python -m unittest discover -s tests`: passing, 71 tests (skipped=2).
+- `wiguard-scan/sensor/api --help`: OK; confirmed `config.yaml` values are now loaded (interface, thresholds, channels).
+- New CLI flags present: `--config`, `--log-level`, `--log-file`, `--retention-days`.
+
+Notes:
+
+- Remaining roadmap items (not in this stage): `--disable-module` for true ablation, per-event timestamps for time-to-detect, optional `--pcap-out`, and Module 4 / ML.

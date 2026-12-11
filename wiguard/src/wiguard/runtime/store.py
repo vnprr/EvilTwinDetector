@@ -155,6 +155,29 @@ class RuntimeStore:
         ).fetchone()
         return int(row["value"]) if row is not None else 0
 
+    def prune(self, *, retention_seconds: float) -> dict[str, int]:
+        """Delete detection and timeline events older than ``retention_seconds``.
+
+        Keeps a long-running sensor's database bounded. AP snapshots and the
+        correlated-alert lifecycle are intentionally retained; only the
+        high-volume append-only event logs are trimmed.
+        """
+
+        if retention_seconds <= 0:
+            return {"detection_events": 0, "timeline_events": 0}
+        cutoff = time.time() - retention_seconds
+        with self._connection:
+            detection = self._connection.execute(
+                "DELETE FROM detection_events WHERE observed_at < ?", (cutoff,)
+            ).rowcount
+            timeline = self._connection.execute(
+                "DELETE FROM timeline_events WHERE observed_at < ?", (cutoff,)
+            ).rowcount
+        return {
+            "detection_events": max(0, detection),
+            "timeline_events": max(0, timeline),
+        }
+
     def upsert_ap_snapshot(self, summary: object, *, observed_at: float | None = None) -> None:
         payload = _payload(summary)
         now = _now(observed_at)

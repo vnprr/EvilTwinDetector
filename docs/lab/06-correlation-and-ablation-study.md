@@ -1,88 +1,94 @@
-# 06 Correlation And Ablation Study
+# 06 — Korelacja i badanie ablacyjne (ablation)
+
+> Najpierw przeczytaj [concepts.md](concepts.md): korelacja modułów, detection rate,
+> false-positive rate, confusion matrix, profile kalibracji.
 
 ## Cel
 
-Pokazac, ile wnosi kazdy modul WiGuard i jak korelacja zmienia klasyfikacje. Hipoteza: pojedyncze moduly daja uzyteczne sygnaly, ale polaczenie `identity_verification + deauth_storm` lub `identity_verification + environment_anomaly` daje mocniejszy i bardziej biznesowo wiarygodny alert.
+**Pokazać, ile wnosi każdy moduł i jak korelacja zmienia klasyfikację.** Ablacja
+(ablation study) to standard w pracach naukowych: po kolei „odejmujemy" elementy systemu i
+patrzymy, jak spada skuteczność — to dowód, że każdy komponent ma uzasadnienie. Hipoteza:
+pojedyncze moduły dają użyteczne sygnały, ale kombinacje (`identity + deauth` lub
+`identity + environment`) dają mocniejszy, biznesowo wiarygodny alert (`evil_twin`).
+
+Jeśli okaże się, że jeden moduł wystarcza — to też cenny wynik (brzytwa Ockhama).
 
 ## Sprzęt
 
-- Laptop z WiGuard.
-- Alfa RTL8812AU jako sensor.
-- Realny AP labowy.
-- Rogue AP do scenariuszy same SSID i cloned BSSID.
-- Opcjonalny autoryzowany generator deauth w labie.
+- Laptop z WiGuard (analiza offline — nie wymaga aktywnej topologii poza zebraniem danych).
+- Komplet captureów/pcapów z badań 01, 03, 04, 05 (sensor + atakujący jak tam opisano).
+
+Role: tu nie stawiamy nowej topologii — używamy danych z poprzednich eksperymentów.
 
 ## Topologia
 
-Uzyj tych samych topologii co w przewodnikach 03, 04 i 05. Kluczowa zasada: kazdy scenariusz ma byc powtarzalny i miec osobny manifest.
+Te same topologie co w [03](03-same-ssid-rogue-ap-study.md),
+[04](04-cloned-bssid-evil-twin-study.md) i [05](05-deauth-storm-detection-study.md).
+Zasada: każdy scenariusz powtarzalny, z osobnym manifestem.
 
 ## Przygotowanie
 
-Przygotuj zestaw capture:
+Zbierz zestaw scenariuszy (najlepiej po kilka powtórzeń każdego):
 
 ```text
-S0 clean baseline
-S1 same SSID rogue AP
-S2 cloned BSSID
-S3 deauth storm
-S4 cloned BSSID + deauth storm
+S0 clean baseline                  (z 01)
+S1 same SSID rogue AP              (z 03)
+S2 cloned BSSID                    (z 04)
+S3 deauth storm                    (z 05)
+S4 cloned BSSID + deauth storm     (04 + 05 jednocześnie)
 ```
 
-Kazdy capture opisuj w manifeście:
-
-- `scenario_type`
-- `expected_classification`
-- `expected_modules`
-- `expected_signals`
-- `source`
-- `limitations`
+Opisz każdy capture w manifeście (`scenario_type`, `expected_classification`,
+`expected_modules`, `expected_signals`, `source`, `limitations`).
 
 ## Wykonanie
 
-Uruchom dataset evaluation dla calego zestawu:
-
+Uruchom ocenę całego zestawu w trzech profilach:
 ```bash
 .venv/bin/wiguard-evaluate-dataset /tmp/wiguard-lab-ablation.json --profile conservative --output data/evaluations/ablation-conservative.json
-.venv/bin/wiguard-evaluate-dataset /tmp/wiguard-lab-ablation.json --profile balanced --output data/evaluations/ablation-balanced.json
-.venv/bin/wiguard-evaluate-dataset /tmp/wiguard-lab-ablation.json --profile sensitive --output data/evaluations/ablation-sensitive.json
+.venv/bin/wiguard-evaluate-dataset /tmp/wiguard-lab-ablation.json --profile balanced   --output data/evaluations/ablation-balanced.json
+.venv/bin/wiguard-evaluate-dataset /tmp/wiguard-lab-ablation.json --profile sensitive  --output data/evaluations/ablation-sensitive.json
 ```
 
-W obecnej wersji WiGuard nie ma przełączników CLI do wyłączania pojedynczych detektorow w dataset evaluatorze. Ablation v1 robimy przez scenariusze: porownujemy capture, w ktorych wystepuje tylko jeden typ sygnalu, z capture, w ktorych sygnaly sa skorelowane.
+**Jak robimy ablację dziś (v1, uczciwie):** obecna wersja nie ma jeszcze przełącznika
+`--disable-module`, więc ablację realizujemy **przez scenariusze i analizę pól raportu**:
+- porównujemy scenariusze z jednym typem sygnału (S1, S2, S3) ze scenariuszem skorelowanym
+  (S4) — to pokazuje przyrost pewności z korelacji;
+- z pól `module_counts` i `signal_counts` widać, które moduły faktycznie zadziałały i jaki
+  miały udział w każdym scenariuszu;
+- klasyfikacja S4 vs S2/S3 osobno pokazuje efekt reguł korelacji.
+
+> Roadmap: planowana flaga `--disable-module {identity,deauth,environment}` pozwoli na
+> „prawdziwą" ablację (te same pcapy z wyłączanymi modułami → tabela konfiguracja×wynik).
 
 ## Zbierane dane
 
-- `summary.confusion_matrix`
-- `summary.module_counts`
-- `summary.signal_counts`
-- `summary.clean.false_positive_rate`
-- `summary.evil_twin.detection_rate`
-- `results[].observed_modules`
-- `results[].correlated_alerts`
-- dashboard `/api/evaluation-summary`
+`summary.confusion_matrix`, `summary.module_counts`, `summary.signal_counts`,
+`summary.clean.false_positive_rate`, `summary.evil_twin.detection_rate`,
+`results[].observed_modules`, `results[].correlated_alerts`, `/api/evaluation-summary`.
 
 ## Ewaluacja
 
-Porownaj:
+Porównaj: clean vs same-SSID rogue; duplicate bez deauth vs duplicate + deauth; deauth-only
+vs skorelowany duplicate+deauth; conservative vs balanced vs sensitive.
 
-- clean vs same SSID rogue,
-- duplicate BSSID bez deauth vs duplicate BSSID z deauth,
-- deauth-only vs correlated duplicate+deauth,
-- conservative vs balanced vs sensitive.
+### Kryteria sukcesu (co osiągnąć)
+- S4 (duplicate + deauth) klasyfikowane wyżej (`evil_twin`) niż S2/S3 osobno → korelacja działa.
+- Deauth-only często tylko `suspicious` → to OK (deauth sam w sobie nie przesądza ataku).
+- Clean (S0) bez false positives na profilu produkcyjnym.
+- Tabela: scenariusz → moduły, które zadziałały → klasyfikacja → profil.
 
-Produktowy wynik:
-
-- jezeli deauth-only czesto jest tylko `suspicious`, to jest OK,
-- jezeli duplicate+deauth daje `evil_twin`, korelacja dziala,
-- jezeli clean ma false positives, trzeba stroic progi.
+### Deliverable do pracy
+- Tabela ablacyjna (scenariusz × moduły × klasyfikacja × profil) + wniosek o niezbędności
+  modułów i wartości korelacji.
 
 ## Zakończenie
 
 1. Zapisz raporty trzech profili.
-2. Wpisz w dev-log, ktory modul generowal najwiecej sygnalow.
-3. Zapisz rekomendowany profil dla kolejnych testow.
+2. Wpisz w dev-log, który moduł generował najwięcej sygnałów i jaki profil rekomendujesz.
 
 ## Ryzyka
 
-- Bez realnych powtorzen ablation moze byc anegdotyczne.
-- Jeden capture per scenariusz nie wystarczy do decyzji biznesowej.
-- Brak modulowych przełączników w evaluatorze ogranicza precyzje ablation v1.
+- Bez powtórzeń ablacja bywa anegdotyczna — rób po kilka prób na scenariusz.
+- Jeden capture na scenariusz nie wystarcza do decyzji biznesowej.
+- Brak przełączników modułowych ogranicza precyzję ablacji v1 (patrz roadmap wyżej).

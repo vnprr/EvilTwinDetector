@@ -223,6 +223,23 @@ The third detection module is `EnvironmentAnomalyDetector`. It compares APs that
 
 Live feature scans and pcap analysis include `deauth_alerts`, `identity_alerts`, `duplicate_bssid_alerts`, `environment_alerts`, and `correlated_alerts` in JSON output.
 
+## Configuration And Logging
+
+All commands read `config.yaml` (or a file given with `--config PATH`). Precedence is:
+built-in defaults < `config.yaml` < explicit command-line flags. Deployment-wide tuning
+(interface, channels, detection thresholds, retention) lives in one versioned file, while
+any single run can still override a value.
+
+```bash
+sudo .venv/bin/wiguard-sensor --config config.yaml --duration 3600 \
+  --log-level INFO --log-file .wiguard/sensor.log --retention-days 7
+```
+
+- `--log-level` / `--log-file`: diagnostics go to the logger (stderr + optional file); JSON
+  data output stays on stdout.
+- `--retention-days` (sensor): deletes detection/timeline events older than N days on each
+  flush so long-running deployments stay bounded.
+
 ## Development
 
 ```bash

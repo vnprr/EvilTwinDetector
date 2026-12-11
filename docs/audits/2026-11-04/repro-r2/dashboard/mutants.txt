@@ -1,0 +1,28 @@
+SURVIVED  metrics_cap_removed            ...........................................s.........                    [100%]
+SURVIVED  first_seen_not_min             ...........................................s.........                    [100%]
+SURVIVED  stale_after_x1000              ...........................................s.........                    [100%]
+SURVIVED  evil_twin_threshold_strict     ...........................................s.........                    [100%]
+SURVIVED  suspicious_threshold_strict    ...........................................s.........                    [100%]
+SURVIVED  clock_delta_doubled            ...........................................s.........                    [100%]
+KILLED    sequence_jump_never            !!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!! | FAILED tests/test_cli.py::test_fixtures_evaluate - assert 1 == 0
+SURVIVED  rssi_4sigma_dropped            ...........................................s.........                    [100%]
+SURVIVED  unicast_storm_never            ...........................................s.........                    [100%]
+SURVIVED  ws_cursor_not_advanced         ...........................................s.........                    [100%]
+SURVIVED  csv_list_cells_repr            ...........................................s.........                    [100%]
+SURVIVED  metrics_newest_first           ...........................................s.........                    [100%]
+SURVIVED  alerts_order_by_id             ...........................................s.........                    [100%]
+SURVIVED  resolve_boundary               ...........................................s.........                    [100%]
+SURVIVED  ssid_blanked_on_update         ...........................................s.........                    [100%]
+SURVIVED  escalate_on_equal              ...........................................s.........                    [100%]
+SURVIVED  score_not_max                  ...........................................s.........                    [100%]
+KILLED    event_dedupe_window            !!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!! | FAILED tests/test_runtime.py::test_alert_lifecycle_open_update_resolve - asse...
+SURVIVED  same_iface_guard_removed       ...........................................s.........                    [100%]
+SURVIVED  root_guard_removed             ...........................................s.........                    [100%]
+SURVIVED  internal_lost_not_raised       ...........................................s.........                    [100%]
+KILLED    restore_managed_skipped        !!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!! | FAILED tests/test_capture.py::test_saved_capture_replays_to_the_same_verdicts
+SURVIVED  sensor_mode_replay             ...........................................s.........                    [100%]
+SURVIVED  events_offset_ignored          ...........................................s.........                    [100%]
+SURVIVED  ap_lowercase_dropped           ...........................................s.........                    [100%]
+SURVIVED  env_majority_min2              ...........................................s.........                    [100%]
+KILLED    hidden_ssid_decode             !!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!! | FAILED tests/test_features.py::test_probe_response_hidden_ssid_and_channel_from_ht_operation
+KILLED    episode_gap                    !!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!! | FAILED tests/test_detectors.py::test_a_storm_after_a_quiet_gap_starts_a_new_episode

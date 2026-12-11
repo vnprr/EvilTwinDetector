@@ -1,5 +1,9 @@
 # 00 Lab Safety And Topology
 
+> Najpierw przeczytaj [concepts.md](concepts.md) — słownik pojęć, narzędzi i bibliotek
+> używanych we wszystkich badaniach (monitor mode, TSF, clock skew, hostapd, aireplay-ng,
+> PMF, profile kalibracji, config.yaml, logowanie).
+
 ## Cel
 
 Ustalic bezpieczna, powtarzalna topologie laboratorium WiGuard. Hipoteza: jezeli kazde badanie ma te same role urzadzen, izolacje RF, nazewnictwo plikow i procedure cleanup, to wyniki detekcji mozna porownywac miedzy scenariuszami bez chaosu operacyjnego.
@@ -70,6 +74,11 @@ iw dev
 ```bash
 mkdir -p data/raw data/evaluations .wiguard
 ```
+
+5. (Nowość) Konfiguracja i logi. `config.yaml` realnie steruje teraz interfejsem, kanałami
+   i progami detekcji — wartości z pliku nadpisują domyślne, a flagi CLI nadpisują plik.
+   Wskaż własny plik flagą `--config PATH`. Diagnostykę zapisuj przez `--log-level` /
+   `--log-file`; długie runy sensora ograniczaj flagą `--retention-days`.
 
 ## Wykonanie
 

@@ -63,7 +63,10 @@ class ClockSkewEstimator:
         ss_res = sum(value * value for value in residuals)
         ss_tot = sum(value * value for value in centered_y)
         r_squared = 1.0 if ss_tot == 0 else 1.0 - (ss_res / ss_tot)
-        residual_stddev = math.sqrt(ss_res / len(residuals))
+        # Divide by (n - 2): two degrees of freedom are consumed by the slope and
+        # intercept, so this is the unbiased residual standard deviation of a
+        # linear fit rather than an optimistic estimate.
+        residual_stddev = math.sqrt(ss_res / max(1, len(residuals) - 2))
         return ClockSkewEstimate(
             sample_count=len(self._samples),
             slope=slope,

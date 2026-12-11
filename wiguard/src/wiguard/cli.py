@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
+import logging
 from pathlib import Path
 
 from wiguard.capture import CaptureConfig, WiGuardCaptureEngine
 from wiguard.capture.models import DEFAULT_ALFA_INTERFACE, DEFAULT_INTERNAL_INTERFACE, default_channels
+from wiguard.config import apply_config_defaults, channels_from_config, load_config
+from wiguard.logging_setup import configure_logging
 from wiguard.correlation import CorrelationEngine, events_from_alerts
 from wiguard.detection import (
     APIdentityVerifier,
@@ -20,9 +22,21 @@ from wiguard.detection import (
 from wiguard.features import APFeatureStateManager, FeatureExtractor, ManagementFrameCounter
 from wiguard.state import APStateManager
 
+logger = logging.getLogger(__name__)
+
+
+def _preparse_config_path(argv: list[str] | None) -> Path | None:
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config", type=Path, default=None)
+    args, _ = pre.parse_known_args(argv)
+    return args.config
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Passive WiGuard AP scanner")
+    parser.add_argument("--config", type=Path, default=None, help="path to config.yaml (defaults to ./config.yaml if present)")
+    parser.add_argument("--log-level", default="INFO", help="logging level (DEBUG, INFO, WARNING, ERROR)")
+    parser.add_argument("--log-file", type=Path, default=None, help="optional log file path")
     parser.add_argument("--iface", default=DEFAULT_ALFA_INTERFACE, help="external Alfa capture interface")
     parser.add_argument("--internal-iface", default=DEFAULT_INTERNAL_INTERFACE, help="internal Wi-Fi interface that must stay connected")
     parser.add_argument("--duration", type=float, default=20.0, help="scan duration in seconds")
@@ -43,11 +57,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--duplicate-min-samples", type=int, default=30, help="minimum same-BSSID TSF samples for duplicate detection")
     parser.add_argument("--duplicate-min-cluster-samples", type=int, default=8, help="minimum samples in each residual cluster")
     parser.add_argument("--duplicate-residual-gap-us", type=float, default=10_000.0, help="minimum TSF residual gap for duplicate-BSSID detection")
+    file_config = load_config(_preparse_config_path(argv))
+    apply_config_defaults(parser, file_config)
     args = parser.parse_args(argv)
+    configure_logging(args.log_level, args.log_file)
     if args.identity_learn and args.identity_baseline is None:
         parser.error("--identity-learn requires --identity-baseline")
 
-    channels = _parse_channels(args.channels) if args.channels else default_channels()
+    if args.channels:
+        channels = _parse_channels(args.channels)
+    else:
+        channels = channels_from_config(file_config) or default_channels()
     config = CaptureConfig(
         interface=args.iface,
         internal_interface=args.internal_iface,
@@ -95,12 +115,10 @@ def main(argv: list[str] | None = None) -> int:
     deauth_alerts = []
 
     def on_channel(channel: int, ok: bool, error: str | None) -> None:
-        if args.quiet or args.json:
-            return
         if ok:
-            print(f"[channel {channel:>3}] listening on {args.iface}")
+            logger.debug("channel %s: listening on %s", channel, args.iface)
         else:
-            print(f"[channel {channel:>3}] skipped: {error}", file=sys.stderr)
+            logger.warning("channel %s skipped: %s", channel, error)
 
     def on_observation(_observation, state_manager: APStateManager) -> None:
         if args.quiet or args.json:
@@ -135,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
             on_packet=on_packet if args.features else None,
         )
     except KeyboardInterrupt:
-        print("\nInterrupted; interface restore attempted.", file=sys.stderr)
+        logger.warning("interrupted; interface restore attempted")
     if args.json:
         payload = {
             "capture": engine.stats.to_dict(),

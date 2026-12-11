@@ -64,7 +64,10 @@ def _dot11_elt_info(packet: Any, elt_id: int) -> bytes | None:
 def _decode_ssid(raw: bytes | None) -> str:
     if not raw:
         return "<hidden>"
-    return raw.decode("utf-8", errors="replace")
+    # 802.11 SSIDs are at most 32 bytes; cap the length and drop NUL bytes so a
+    # malformed or hostile beacon cannot inject control characters into state.
+    text = raw[:32].decode("utf-8", errors="replace").replace("\x00", "")
+    return text or "<hidden>"
 
 
 def _decode_channel(raw: bytes | None) -> int | None:
@@ -78,7 +81,13 @@ def _rssi(packet: Any) -> int | None:
     value = getattr(radiotap, "dBm_AntSignal", None)
     if value is None:
         value = radiotap.fields.get("dBm_AntSignal")
-    return value if isinstance(value, int) else None
+    if not isinstance(value, int):
+        return None
+    # Reject physically impossible values (e.g. driver glitches). Real Wi-Fi RSSI
+    # sits well within -120..0 dBm; anything outside is noise, not signal.
+    if value < -120 or value > 0:
+        return None
+    return value
 
 
 def _radiotap_tsf(packet: Any) -> int | None:

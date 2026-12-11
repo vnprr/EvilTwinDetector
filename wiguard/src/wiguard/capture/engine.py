@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -14,6 +15,8 @@ from wiguard.state import APStateManager
 from .adapter import AdapterError, AlfaMonitorAdapter
 from .frame_parser import monotonic_raw, parse_ap_observation
 from .models import AccessPointObservation, CaptureConfig
+
+logger = logging.getLogger(__name__)
 
 
 ObservationCallback = Callable[[AccessPointObservation, APStateManager], None]
@@ -61,6 +64,7 @@ class WiGuardCaptureEngine:
         )
         observations = 0
         deadline = None if duration_seconds is None else time.monotonic() + duration_seconds
+        logger.info("entering monitor mode on %s", self.config.interface)
         self.adapter.enter_monitor()
         time.sleep(self.config.monitor_settle_seconds)
         try:
@@ -77,6 +81,11 @@ class WiGuardCaptureEngine:
                                 "returncode": set_channel.returncode,
                                 "stderr": set_channel.stderr.strip(),
                             }
+                        )
+                        logger.warning(
+                            "failed to tune channel %s: %s",
+                            channel,
+                            set_channel.stderr.strip(),
                         )
                         if on_channel is not None:
                             on_channel(channel, False, set_channel.stderr.strip())
@@ -118,11 +127,15 @@ class WiGuardCaptureEngine:
                         return self.state_manager
         finally:
             if self.config.restore_managed_on_exit:
+                logger.info("restoring %s to managed mode", self.config.interface)
                 self.adapter.restore_managed()
             if (
                 self.config.require_internal_wifi_connected
                 and not self.adapter.internal_wifi_connected()
             ):
+                logger.error(
+                    "internal Wi-Fi %s is no longer connected", self.config.internal_interface
+                )
                 raise AdapterError(
                     f"internal Wi-Fi {self.config.internal_interface} is no longer connected"
                 )
