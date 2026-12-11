@@ -1,0 +1,14 @@
+Twin from 60 s, deauth storm from 120 s; hop slot = 0.05 s settle + 0.5 s dwell.
+
+no hopping (every frame): heard 5859 home beacons, 5273 twin beacons, 3000 deauth frames
+     65.2 s  alert_opened     02:de:ad:be:ef:01  HomeNet (02:de:ad:be:ef:01) is not an enrolled AP, yet advertises a trusted network name. Worth checking.
+    125.4 s  alert_escalated  02:de:ad:be:ef:01  HomeNet (02:de:ad:be:ef:01) is not an enrolled AP, yet advertises a trusted network name and appeared while clients of the same network on 00:11:22:aa:00:01 were being disconnected. Independent signals agree: this is likely an Evil Twin.
+    125.4 s  alert_opened     00:11:22:aa:00:01  HomeNet (00:11:22:aa:00:01) has its clients disconnected by a deauthentication storm. Worth checking.
+
+3 channels (1, 6, 11): heard 1777 home beacons, 1596 twin beacons, 900 deauth frames
+     67.0 s  alert_opened     02:de:ad:be:ef:01  HomeNet (02:de:ad:be:ef:01) is not an enrolled AP, yet advertises a trusted network name. Worth checking.
+    127.9 s  alert_escalated  02:de:ad:be:ef:01  HomeNet (02:de:ad:be:ef:01) is not an enrolled AP, yet advertises a trusted network name and appeared while clients of the same network on 00:11:22:aa:00:01 were being disconnected. Independent signals agree: this is likely an Evil Twin.
+    127.9 s  alert_opened     00:11:22:aa:00:01  HomeNet (00:11:22:aa:00:01) has its clients disconnected by a deauthentication storm. Worth checking.
+
+38 channels (default): heard 142 home beacons, 126 twin beacons, 75 deauth frames
+    107.3 s  alert_opened     02:de:ad:be:ef:01  HomeNet (02:de:ad:be:ef:01) is not an enrolled AP, yet advertises a trusted network name. Worth checking.
