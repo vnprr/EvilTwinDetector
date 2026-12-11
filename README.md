@@ -4,8 +4,8 @@ WiGuard is a **passive, explainable Evil Twin detector** for Wi-Fi. A monitor-mo
 adapter listens to beacons and deauthentication frames; four detectors look for
 evidence that an access point is impersonating another one; a correlation step
 combines that evidence into one verdict per AP (`info`, `suspicious`,
-`evil_twin`) with a plain-language explanation. A read-only API and a React
-dashboard show the results.
+`evil_twin`) with a plain-language explanation. A read-only API and a small
+Svelte panel show the results.
 
 WiGuard never transmits. It does not associate, inject or deauthenticate, and it
 never touches the host's own Wi-Fi interface.
@@ -33,133 +33,140 @@ score is a heuristic ranking, **not** a calibrated probability. A deauth storm
 against the real AP is linked to a twin advertising the same SSID, which is the
 classic attack: push clients off the real network, catch them on the copy.
 
+Every alert also has a **role**. `suspect`: the AP looks like an impostor.
+`target`: the only evidence is a deauthentication storm forged with this AP's
+BSSID, so the AP is being attacked rather than attacking.
+
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Folders
+
+| Folder | What is in it |
+|---|---|
+| `backend/` | the Python program (`wiguard/`), its tests, `config.yaml`, `requirements.txt` |
+| `frontend/` | the read-only panel: Svelte 5, Tailwind, shadcn-svelte components |
+| `experiments/` | scripts for experiments: hopping simulation, lab trial controller, card check |
+| `docs/` | architecture, thesis plan, audits, measurements, hardware notes |
 
 ## Install
 
-Python 3.12+ with [uv](https://docs.astral.sh/uv/), and Node 20+ for the dashboard.
+Python 3.12+ and Node 20+.
 
 ```bash
-make install        # = uv sync --frozen && (cd dashboard && npm ci)
+make install   # backend/.venv from backend/requirements.txt, then npm ci in frontend/
 ```
 
-Every dependency is pinned in `uv.lock` and `dashboard/package-lock.json`, so the
-environment is reproducible. Commands below use `uv run wiguard …`; inside an
-activated virtualenv plain `wiguard …` works too.
+Every Python dependency is pinned in `backend/requirements.txt` and every
+frontend dependency in `frontend/package-lock.json`. All `wiguard` commands
+are run from the `backend` folder as `python -m wiguard`.
 
 ## Try it without hardware
 
-Synthetic scenarios (correctly formed 802.11 frames written to pcap files) are
-committed under `tests/pcap_fixtures/synthetic`:
+Synthetic scenarios (correctly formed 802.11 frames in pcap files) are in
+`backend/tests/pcap_fixtures/synthetic`:
 
 ```bash
-uv run wiguard fixtures evaluate tests/pcap_fixtures/synthetic/manifest.json
-
-# Enroll the "home" network from a known-good capture, then analyse an attack.
-uv run wiguard enroll --pcap tests/pcap_fixtures/synthetic/enroll_home.pcap
-uv run wiguard analyze tests/pcap_fixtures/synthetic/classic_evil_twin.pcap
-
-# Replay the attack into a state database and look at it in the dashboard.
-uv run wiguard replay tests/pcap_fixtures/synthetic/classic_evil_twin.pcap --state-path /tmp/demo.db
-uv run wiguard api --state-path /tmp/demo.db
-(cd dashboard && npm run dev)        # http://127.0.0.1:5173
+cd backend
+.venv/bin/python -m wiguard fixtures evaluate tests/pcap_fixtures/synthetic/manifest.json
 ```
 
-`wiguard replay` evaluates the capture on the same schedule the live sensor
-uses (every `flush_interval_seconds` of capture time), so alert timestamps,
-escalations and metric trends look exactly as they would have live.
+```bash
+make demo                      # replay the classic Evil Twin scenario and serve the API
+cd frontend && npm run dev     # http://127.0.0.1:5173
+```
 
 ## Live use
 
-Hardware used so far: Alfa RTL8812AU (`rtw88_8812au` driver) switched directly
-to monitor mode; see [docs/hardware/alfa-rtl8812au.md](docs/hardware/alfa-rtl8812au.md).
-Set `capture.interface` and `capture.internal_interface` in `config.yaml`.
+Hardware: Alfa RTL8812AU (`rtw_8812au` driver) switched directly to monitor
+mode; see [docs/hardware/alfa-rtl8812au.md](docs/hardware/alfa-rtl8812au.md).
+Set `capture.interface` and `capture.internal_interface` in `backend/config.yaml`.
+Listen on the channels of the protected network only (see *Limitations*).
 
 ```bash
-# 1. Record trusted profiles of your own APs while the environment is known-good.
-sudo .venv/bin/wiguard enroll --duration 120 --ssid MyNetwork
+cd backend
+# 1. Record trusted profiles of your own network while it is known-good.
+#    Every radio of the named SSID is enrolled; running it again for another
+#    SSID adds to the file instead of replacing it.
+sudo .venv/bin/python -m wiguard enroll --duration 120 --ssid MyNetwork --channels 6,36
 
-# 2a. A short scan with a printed report …
-sudo .venv/bin/wiguard scan --duration 60
+# 2a. A short scan with a printed report ...
+sudo .venv/bin/python -m wiguard scan --duration 60 --channels 6,36
 
-# 2b. … or the long-running sensor feeding the dashboard.
-sudo .venv/bin/wiguard sensor
-uv run wiguard api
+# 2b. ... or the long-running sensor feeding the panel.
+sudo .venv/bin/python -m wiguard sensor --channels 6,36
+.venv/bin/python -m wiguard api
 ```
 
-`scan`, `sensor` and a live `enroll` accept `--save-pcap FILE`: every captured
-packet is also written to a pcap, so the same run can be replayed later
-(`wiguard replay`) with another configuration — e.g. for the baseline and
-ablation runs of an experiment.
+Capture failures are errors, never empty results: if the card leaves monitor
+mode (the RTL8812AU sometimes resets on USB), WiGuard puts it back three times
+and then stops with exit code 1; a run without a single packet also fails.
 
-Enrollment is always an explicit command: learning automatically would also
-learn an attacker who is already on the air.
+`scan`, `sensor` and a live `enroll` accept `--save-pcap FILE`. Next to the
+pcap WiGuard writes `FILE.meta.json` with the git commit, configuration, hash
+of the trusted profiles, kernel, driver and channels, so the run can be
+replayed and traced later.
+
+## Lab trials (thesis experiments)
+
+Only in an isolated lab with your own APs.
+
+```bash
+cd backend
+# one trial: sensor + rogue AP (hostapd on a second adapter) + ground_truth.json
+sudo PYTHONPATH=. .venv/bin/python ../experiments/lab_trial.py --trial-id A1-01 \
+    --scenario A1 --hostapd-conf /path/to/rogue-hostapd.conf --legit-bssid ... --rogue-bssid ... \
+    --channels 6 --output ../trials
+
+# score every trial for WiGuard and the baseline B0 (unknown BSSID for a known SSID)
+.venv/bin/python -m wiguard evaluate ../trials --profiles profiles.json --output ../results
+```
+
+`evaluate` writes `trials.csv` (one row per trial and method: detected, TTD,
+false positives, cause of a miss) and `summary.csv` (per scenario and method:
+detections, median and max TTD, FP/h). The counting rules are in
+`backend/wiguard/evaluation/trials.py`.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `wiguard scan` | short live scan, prints APs and alerts (`--json` for machine output, `--save-pcap` to keep the capture) |
-| `wiguard sensor` | continuous capture; writes the SQLite state database every flush (`--save-pcap` to keep the capture) |
-| `wiguard enroll` | trusted profiles from a live capture (`--duration`) or a pcap (`--pcap`) |
-| `wiguard analyze PCAP` | offline analysis of a capture |
-| `wiguard replay PCAP` | offline analysis into a state database for the dashboard |
-| `wiguard api` | read-only HTTP/WebSocket API (OpenAPI docs at `/docs`) |
-| `wiguard fixtures generate DIR` / `evaluate MANIFEST` | synthetic scenarios and their scoring |
+| `scan` | short live scan, prints APs and alerts |
+| `sensor` | continuous capture into the SQLite state database |
+| `enroll` | trusted profiles from a live capture (`--duration`) or a pcap (`--pcap`) |
+| `analyze PCAP` | offline analysis of a capture |
+| `replay PCAP` | offline analysis into a state database, on the sensor's schedule |
+| `evaluate DIR` | score recorded lab trials (WiGuard and baseline B0) |
+| `api` | read-only HTTP API (OpenAPI docs at `/docs`) |
+| `fixtures generate DIR` / `fixtures evaluate MANIFEST` | synthetic scenarios and their scoring |
 
-## Configuration
-
-`config.yaml` is validated on load (unknown keys and out-of-range values are
-errors) and every value is used. Precedence: command-line flag → `config.yaml`
-→ built-in default. Use `--config` to point at another file.
-
-## API
-
-All endpoints are `GET`; the database is opened read-only on every request.
-
-`/api/health`, `/api/stats`, `/api/sensor`, `/api/config`, `/api/trusted-profiles`,
-`/api/aps`, `/api/aps/{bssid}`, `/api/aps/{bssid}/metrics`, `/api/aps/{bssid}/timeline`,
-`/api/alerts`, `/api/alerts/{id}`, `/api/events`, `/api/timeline`,
-`/api/export/{alerts,aps,events}.csv`, and the WebSocket `/api/live` for timeline updates.
-The response models generate the OpenAPI document (`/docs`) and, from it, the
-dashboard's TypeScript types (`make api-types`), so client and server cannot drift apart.
-
-Alerts are incidents: one open alert per AP, updated while evidence keeps
-arriving, escalated when the verdict gets worse, resolved after
-`alert_resolve_seconds` without evidence.
+`backend/config.yaml` is validated on load (unknown keys and out-of-range
+values are errors). Precedence: command-line option, then `config.yaml`, then
+the built-in default.
 
 ## Development
 
 ```bash
-make check          # everything CI runs: lint, types, tests (Python and dashboard)
-make demo           # replay the classic Evil Twin scenario and serve it to the dashboard
-make api-types      # after changing the API: regenerate openapi.json and the TS types
+make check     # ruff, mypy --strict, pytest; svelte-check and vitest
+make openapi   # after changing the API: refresh frontend/openapi.json
 ```
 
-| Layer | Tools |
-|---|---|
-| Python | pydantic (config, API models, profile files), Typer + Rich (CLI), FastAPI, Scapy, stdlib `sqlite3` |
-| Python quality | ruff (lint + format), mypy `--strict`, pytest, hypothesis (property-based tests) |
-| Dashboard | React 19, TanStack Query (server state), React Router (one URL per view), openapi-fetch + generated types, Recharts |
-| Dashboard quality | TypeScript strict, Biome (lint + format), Vitest + Testing Library |
-| Delivery | uv (locked Python environment), GitHub Actions (`.github/workflows/ci.yml`) |
+## Limitations
 
-Synthetic scenarios validate detector logic, not radio-frequency reality; the
-experimental evaluation on real hardware is planned in
-[docs/THESIS-PLAN.md](docs/THESIS-PLAN.md).
-
-`experiments/hopping_simulation.py` filters a long synthetic scenario by the
-sensor's hop schedule and replays it, to show how channel hopping delays
-detection. With the default 38 channels the sensor listens on one channel for
-0.5 s of every ~21 s, so a deauthentication burst never reaches the rate
-thresholds (frames per second over a 10 s window); listening on the protected
-networks' channels only (`--channels 1,6,11`) avoids that.
+- **Channel hopping hides deauth storms.** Rates are frames per second over a
+  10 s window of wall-clock time. With all 38 channels the sensor listens on
+  one channel 0.5 s out of ~21 s, and a storm never reaches the threshold
+  (`experiments/hopping_simulation.py`). Listen on the protected network's
+  channels only.
+- Synthetic scenarios validate detector logic, not radio reality.
+- The score is a heuristic ranking, not a calibrated probability.
+- First real-hardware check: [docs/measurements/2026-12-11-nasluch-domowy-15min.md](docs/measurements/2026-12-11-nasluch-domowy-15min.md)
+  (one 15 min run at home, not an FP/h estimate).
 
 ## Project documents
 
 - [Architecture and detection logic](docs/ARCHITECTURE.md)
 - [Implementation status and roadmap](docs/PROJECT-ROADMAP.md)
 - [Thesis plan and experimental method](docs/THESIS-PLAN.md)
+- [Audit 04.11.2026: code, architecture, plan P0-P2](docs/audits/2026-11-04-05-plan-zmian-p0-p2.md)
 - [Code review and rebuild, 30.10.2026](docs/audits/2026-10-30-przebudowa.md)
-- [Audit checklist](docs/CLAUDE-REPO-AUDIT.md)
 - Historical: [May 2026 development log](docs/history/wiguard-dev-log.md), [original concept v2](docs/history/wiguard-plan-v2.md) (not a list of shipped features)

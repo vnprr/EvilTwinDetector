@@ -1,6 +1,6 @@
 # WiGuard — architektura i logika detekcji (stan: 30.10.2026)
 
-Dokument opisuje **to, co jest zaimplementowane i przetestowane** w `src/wiguard`.
+Dokument opisuje **to, co jest zaimplementowane i przetestowane** w `backend/wiguard`.
 Może służyć jako materiał do rozdziałów 3–4 pracy. Liczby progów to wartości
 domyślne z `config.yaml`.
 
@@ -32,7 +32,7 @@ pakiet ─► parse_frame ─► BeaconFrame ─┬─► APTracker (profil AP) 
 | Korelacja | `correlation.py` | wynik, werdykt, wyjaśnienie |
 | Potok | `pipeline.py` | spina wszystko; ten sam kod dla `scan`, `sensor`, `analyze`, `replay` i ewaluacji |
 | Runtime | `runtime/schema.sql`, `reader.py`, `writer.py`, `sensor.py`, `replay.py` | schemat bazy; odczyt (`StateReader`) oddzielony od zapisu (`StateWriter`); sensor ciągły, odtwarzanie pcap |
-| Interfejs | `cli/*`, `api/*`, `dashboard/` | polecenie `wiguard` (Typer + Rich), API tylko do odczytu (FastAPI), panel operatora (React) |
+| Interfejs | `cli/*`, `api/*`, `frontend/` | polecenie `wiguard` (Typer + Rich), API tylko do odczytu (FastAPI), panel operatora (Svelte) |
 
 **Model czasu.** Każda ramka niesie znacznik czasu przechwycenia z jądra/libpcap
 (`packet.time`). Ten sam znacznik jest zapisany w pliku pcap, więc analiza nagrania
@@ -177,28 +177,31 @@ To testy regresyjne logiki, a nie dowód skuteczności w eterze.
 ## 9. Struktura kodu i narzędzia
 
 ```
-src/wiguard/
-  features/     ramki → profil AP (parser, IE, zegar, sekwencje, interwał, deauth)
-  detection/    cztery detektory + zaufane profile; wspólny format DetectionEvent
-  correlation.py  noisy-OR, werdykt, wyjaśnienie
-  pipeline.py   jeden potok dla wszystkich trybów
-  config.py     konfiguracja (pydantic) z walidacją config.yaml
-  capture/      karta w trybie monitor, skakanie po kanałach
-  runtime/      baza stanu (schema.sql, reader, writer), sensor, replay
-  api/          FastAPI: trasy, modele odpowiedzi → OpenAPI
-  cli/          polecenie `wiguard` (Typer) i raporty (Rich)
-  evaluation/   scenariusze syntetyczne i ich ocena
-dashboard/src/
-  api/          klient i typy generowane z OpenAPI, zapytania TanStack Query
-  components/   układ strony i elementy wspólne
-  views/        widoki (każdy pod własnym adresem URL)
+backend/
+  wiguard/
+    features/     ramki → profil AP (parser, IE, zegar, sekwencje, interwał, deauth)
+    detection/    cztery detektory + zaufane profile; wspólny format DetectionEvent
+    correlation.py  noisy-OR, werdykt, rola AP (suspect/target), wyjaśnienie
+    pipeline.py   jeden potok dla wszystkich trybów
+    config.py     konfiguracja (pydantic) z walidacją config.yaml
+    capture/      karta w trybie monitor, skakanie po kanałach, kontrola stanu karty
+    runtime/      baza stanu (schema.sql, reader, writer), sensor, replay
+    api/          FastAPI: trasy, modele odpowiedzi → OpenAPI
+    cli/          polecenie `wiguard` (Typer) i raporty (Rich)
+    evaluation/   scenariusze syntetyczne; ocena prób laboratoryjnych (trials.py)
+    runmeta.py    metadane przebiegu (commit, konfiguracja, sterownik, kanały)
+  tests/        pytest + nagrania syntetyczne
+frontend/src/
+  lib/api.ts    zapytania do API i typy odpowiedzi
+  lib/components/ui/  komponenty shadcn-svelte (karta, tabela, zakładki, etykieta)
+  views/        zakładki panelu: alerty, AP, system
 ```
 
 | Warstwa | Narzędzia | Dlaczego |
 |---|---|---|
 | Konfiguracja i modele danych | pydantic | walidacja zamiast ręcznego parsowania; te same modele opisują API |
 | CLI | Typer, Rich | komendy jako typowane funkcje, czytelne tabele i werdykty w terminalu |
-| API | FastAPI | dokumentacja OpenAPI z modeli odpowiedzi |
-| Dashboard | TanStack Query, React Router, openapi-fetch | odświeżanie i pamięć podręczna bez własnego kodu, adres URL dla każdego widoku, typy generowane z API (klient i serwer nie mogą się rozjechać) |
-| Jakość | ruff, mypy `--strict`, pytest, hypothesis, Biome, Vitest | lint, typy i testy (także własnościowe) po obu stronach |
-| Środowisko | uv (`uv.lock`), npm (`package-lock.json`), GitHub Actions | odtwarzalne środowisko i te same bramki lokalnie (`make check`) i w CI |
+| API | FastAPI | dokumentacja OpenAPI z modeli odpowiedzi; `frontend/openapi.json` sprawdzany testem |
+| Panel | Svelte 5, Tailwind CSS, shadcn-svelte | mało kodu, gotowe proste komponenty; odpytywanie API co 5 s |
+| Jakość | ruff, mypy `--strict`, pytest, hypothesis, svelte-check, Vitest | lint, typy i testy po obu stronach |
+| Środowisko | venv + `backend/requirements.txt` (wersje przypięte), npm (`package-lock.json`), GitHub Actions | odtwarzalne środowisko i te same bramki lokalnie (`make check`) i w CI |

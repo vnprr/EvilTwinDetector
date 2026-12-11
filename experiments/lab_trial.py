@@ -15,7 +15,7 @@ Benign trials (N1-N6) skip hostapd: pass no --hostapd-conf.
 Run from the backend folder, as root (monitor mode and hostapd need it):
 
     cd backend && sudo PYTHONPATH=. .venv/bin/python ../experiments/lab_trial.py \
-        --trial-id A1-01 --scenario A1 --hostapd-conf ../lab/a1-ssid-clone.conf \
+        --trial-id A1-01 --scenario A1 --hostapd-conf /path/to/rogue-hostapd.conf \
         --legit-bssid 00:11:22:aa:00:01 --rogue-bssid 02:de:ad:be:ef:01 \
         --channels 6 --output ../trials
 

@@ -3,7 +3,7 @@
 # Every value here is live: it is validated on load (unknown keys and
 # out-of-range values are rejected) and used to build the detectors.
 # Command-line flags override this file; omitted keys use built-in defaults.
-# The full list of keys and defaults is in src/wiguard/config.py.
+# The full list of keys and defaults is in wiguard/config.py.
 
 capture:
   interface: wlx00c0cab6d8f3        # external Alfa RTL8812AU, switched to monitor mode
@@ -53,7 +53,7 @@ detection:
     beacon_interval_delta_tu: 20
 
   correlation:
-    # score = 1 - prod(1 - weight * strength) over modules; see src/wiguard/correlation.py
+    # score = 1 - prod(1 - weight * strength) over modules; see wiguard/correlation.py
     module_weights:
       identity_verification: 0.70
       environment_anomaly: 0.60
