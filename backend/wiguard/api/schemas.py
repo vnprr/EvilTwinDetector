@@ -92,6 +92,8 @@ class AccessPoint(BaseModel):
     status: Verdict
     """Verdict of the AP's open alert, or ``clean``."""
     open_alert_id: int | None
+    role: Literal["suspect", "target"] | None
+    """``target``: the open alert says this AP is being attacked, not that it is an impostor."""
     trusted: bool
 
 

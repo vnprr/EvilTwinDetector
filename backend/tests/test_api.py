@@ -112,5 +112,5 @@ def test_sensor_states(tmp_path, config, status, state) -> None:
 
 
 def test_dashboard_types_are_generated_from_the_current_api(config) -> None:
-    """frontend/openapi.json must match the API; regenerate with `npm run api:types`."""
+    """frontend/openapi.json must match the API; refresh it with `make openapi`."""
     assert json.loads(OPENAPI.read_text()) == create_app(config).openapi()

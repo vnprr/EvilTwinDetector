@@ -4,7 +4,7 @@ PY := backend/.venv/bin/python
 DEMO := /tmp/wiguard-demo
 FIXTURES := tests/pcap_fixtures/synthetic
 
-.PHONY: install check test demo api-types
+.PHONY: install check test demo openapi
 
 install:            ## Python virtualenv and frontend packages, exactly as pinned
 	python3 -m venv backend/.venv
@@ -19,9 +19,8 @@ check:              ## everything CI runs
 test:
 	cd backend && .venv/bin/pytest
 
-api-types:          ## regenerate the frontend's TypeScript types after changing the API
+openapi:            ## refresh frontend/openapi.json (the API contract) after changing the API
 	cd backend && .venv/bin/python -m wiguard api --print-openapi > ../frontend/openapi.json
-	cd frontend && npm run api:types
 
 demo:               ## replay the classic Evil Twin scenario and serve it to the frontend
 	cd backend && .venv/bin/python -m wiguard enroll --pcap $(FIXTURES)/enroll_home.pcap --output $(DEMO)/profiles.json

@@ -1,14 +1,10 @@
-import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { fileURLToPath } from "node:url";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [tailwindcss(), svelte()],
+  resolve: { alias: { $lib: fileURLToPath(new URL("./src/lib", import.meta.url)) } },
   server: { host: "127.0.0.1", port: 5173 },
-  build: {
-    rollupOptions: {
-      // Keep the charting library in its own cacheable chunk.
-      output: { manualChunks: { charts: ["recharts"] } },
-    },
-  },
-  test: { environment: "jsdom" },
 });

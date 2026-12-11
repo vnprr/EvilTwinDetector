@@ -227,6 +227,7 @@ def _access_point(
         **fields,
         status=open_alert["classification"] if open_alert else "clean",
         open_alert_id=open_alert["id"] if open_alert else None,
+        role=open_alert["role"] if open_alert else None,
         trusted=row["bssid"] in trusted,
     )
 

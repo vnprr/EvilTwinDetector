@@ -754,6 +754,21 @@
             ],
             "title": "Open Alert Id"
           },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "suspect",
+                  "target"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
           "trusted": {
             "type": "boolean",
             "title": "Trusted"
@@ -775,6 +790,7 @@
           "vendor_ouis",
           "status",
           "open_alert_id",
+          "role",
           "trusted"
         ],
         "title": "AccessPoint"
