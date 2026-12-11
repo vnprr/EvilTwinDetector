@@ -20,7 +20,8 @@ capture:
 features:
   window_size: 300                  # frames kept per AP for rolling statistics
   clock_min_samples: 50             # TSF samples before a clock-skew estimate exists
-  disruption_window_seconds: 10.0   # sliding window for deauth/disassoc rates
+  disruption_window_seconds: 10.0   # sliding window for deauth/disassoc rates (at least one
+                                    # pass over the channels); rates are per second of listening
 
 detection:
   identity:
@@ -43,6 +44,7 @@ detection:
     disassoc_rate_threshold: 5.0
     broadcast_rate_threshold: 5.0
     unicast_rate_threshold: 5.0
+    min_window_frames: 10           # fewer frames in the window: no rate is reported
 
   environment_anomaly:
     min_frames: 5

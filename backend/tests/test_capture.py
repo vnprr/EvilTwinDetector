@@ -12,6 +12,7 @@ from wiguard.analysis import analyze_pcap
 from wiguard.capture import AdapterError, ChannelHoppingCapture, engine
 from wiguard.config import CaptureSettings, WiGuardConfig
 from wiguard.pipeline import DetectionPipeline
+from wiguard.runtime import Sensor, StateReader
 
 
 class FakeSocket:
@@ -119,3 +120,17 @@ def test_read_error_triggers_recovery(capture, monkeypatch) -> None:
     stats = capture.run(lambda packet: None, duration_seconds=0.3)
     assert stats.recoveries == 1
     assert stats.packets > 0
+
+
+def test_sensor_records_a_capture_failure(capture, monkeypatch, tmp_path) -> None:
+    """The card never returns to monitor mode: exit with an error and say so in the database."""
+    monkeypatch.setattr(FakeAdapter, "monitor", False)
+    sensor = Sensor(WiGuardConfig(), state_path=tmp_path / "state.db")
+    sensor.capture = capture
+    with pytest.raises(AdapterError):
+        sensor.run(duration_seconds=5)
+    with StateReader.open(tmp_path / "state.db") as db:
+        status = db.status()
+    assert status is not None
+    assert status["mode"] == "failed"
+    assert "monitor mode" in status["error"]

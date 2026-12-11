@@ -14,6 +14,8 @@
 
 ## 1. Stan kodu
 
+- **11.12.2026** (gałąź `claude/project-thread-2j6f27`): tempo deauth na sekundę nasłuchu przy przełączaniu kanałów (P0-6), stan `failed` sensora (programowa część P0-1/P0-8), detektor środowiska w obrębie pasma (P1-2), konflikt kanałów wymaga przeplatania (P1-3), ucieczka komórek CSV i usunięcie nieużywanego WebSocket (P1-6), `evaluate`: min. TTD, macierz pomyłek, `--without` (ablacja). Bramki: `pytest` 144 zaliczone / 1 pominięty, `ruff`, `mypy --strict`, `fixtures evaluate` 10/10. Do sprawdzenia na karcie: burza przy 38 kanałach, rzeczywisty czas postoju, reset USB → `failed`.
+
 - 30.10.2026 cały kod przeczytano i przebudowano od fundamentów; lista znalezionych błędów i zmian: [audits/2026-10-30-przebudowa.md](audits/2026-10-30-przebudowa.md). Architektura: [ARCHITECTURE.md](ARCHITECTURE.md).
 - Bramki (uruchomione 30.10.2026, bez sprzętu radiowego): `pytest` 112 zaliczonych / 1 pominięty (wymaga nagrania z karty), `ruff` bez uwag, `wiguard fixtures evaluate` 10/10, dashboard typecheck + build, test w Chromium wszystkich widoków bez błędów konsoli.
 - **NOT RUN:** przechwytywanie na żywo (brak karty w środowisku przeglądu). Na maszynie laboratoryjnej należy ponownie wykonać enrollment (zmienił się format fingerprintu IE) i użyć nowej bazy stanu (schemat 3).
@@ -35,7 +37,7 @@
 | `config.yaml` jako czynna konfiguracja z walidacją | **ZAIMPLEMENTOWANE** | `config.py`, `tests/test_config.py` |
 | Sensor ciągły + SQLite, alert jako incydent (otwarcie/eskalacja/zamknięcie) | **ZAIMPLEMENTOWANE** | `runtime/*`, `tests/test_runtime.py` |
 | Replay pcap z harmonogramem sensora (podstawa TTD) | **ZAIMPLEMENTOWANE** | `runtime/replay.py`, `wiguard replay` |
-| API tylko do odczytu (SQLite `mode=ro`), WebSocket, eksport CSV, OpenAPI | **ZAIMPLEMENTOWANE** | `api/*` |
+| API tylko do odczytu (SQLite `mode=ro`), eksport CSV, OpenAPI (WebSocket usunięty 11.12: panel go nie używał) | **ZAIMPLEMENTOWANE** | `api/*` |
 | Dashboard Blue (AP, alerty z dowodami per detektor, trendy, oś czasu, system) | **ZAIMPLEMENTOWANE** | `dashboard/` |
 | Scenariusze syntetyczne + ewaluator z macierzą pomyłek | **ZAIMPLEMENTOWANE** (regresja, nie dowód skuteczności w eterze) | `evaluation/*`, `tests/pcap_fixtures/synthetic` |
 | Active Verification DHCP/DNS/TCP, ML | **BRAK** (świadomie poza zakresem) | — |

@@ -34,6 +34,7 @@ from wiguard.features import (
     DisruptionFrame,
     DisruptionStats,
     Frame,
+    HopPlan,
     parse_frame,
 )
 
@@ -76,7 +77,18 @@ class PipelineResult:
 
 
 class DetectionPipeline:
-    def __init__(self, config: WiGuardConfig, trusted_profiles: Iterable[TrustedProfile] = ()):
+    def __init__(
+        self,
+        config: WiGuardConfig,
+        trusted_profiles: Iterable[TrustedProfile] = (),
+        *,
+        hop_plan: HopPlan | None = None,
+    ):
+        """``hop_plan``: how the frames were captured; ``None`` = the configured channels (live).
+
+        A saved capture is analysed with the plan it was recorded with (see
+        ``wiguard.runmeta.recorded_hop_plan``), not with today's configuration.
+        """
         features, detection = config.features, config.detection
         identity, duplicate = detection.identity, detection.duplicate_bssid
         correlation = detection.correlation
@@ -87,7 +99,10 @@ class DetectionPipeline:
         self.aps = APTracker(
             window_size=features.window_size, clock_min_samples=features.clock_min_samples
         )
-        self.disruption = DisruptionCounter(window_seconds=features.disruption_window_seconds)
+        self.hop_plan = hop_plan or live_hop_plan(config)
+        self.disruption = DisruptionCounter(
+            window_seconds=features.disruption_window_seconds, hop_plan=self.hop_plan
+        )
         self.identity = IdentityVerifier(
             self.trusted_profiles,
             min_frames=identity.min_frames,
@@ -113,10 +128,12 @@ class DetectionPipeline:
         )
 
     @classmethod
-    def from_config(cls, config: WiGuardConfig) -> DetectionPipeline:
+    def from_config(
+        cls, config: WiGuardConfig, *, hop_plan: HopPlan | None = None
+    ) -> DetectionPipeline:
         """Pipeline with the trusted profiles found at the configured path (if any)."""
         store = TrustedProfileStore(config.detection.identity.trusted_profiles_path)
-        return cls(config, store.load())
+        return cls(config, store.load(), hop_plan=hop_plan)
 
     def process(self, packet: Any) -> Frame | None:
         self.frames.packets += 1
@@ -179,3 +196,12 @@ class DetectionPipeline:
             trusted_profiles=len(self.trusted_profiles),
             notes=notes,
         )
+
+
+def live_hop_plan(config: WiGuardConfig) -> HopPlan:
+    """The channel plan of a live capture with this configuration."""
+    capture = config.capture
+    return HopPlan(
+        channels=len(capture.channels),
+        slot_seconds=capture.dwell_seconds + capture.channel_settle_seconds,
+    )

@@ -39,7 +39,7 @@ export type Alert = {
 export type TimelineEntry = { id: number; observed_at: number; kind: string; message: string };
 
 export type SensorStatus = {
-  state: "online" | "stale" | "replay" | "unknown";
+  state: "online" | "stale" | "replay" | "failed" | "unknown";
   age_seconds: number | null;
   detail: string;
   status: Record<string, unknown> | null;

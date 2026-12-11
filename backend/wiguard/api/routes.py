@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import csv
 import io
 import time
@@ -15,14 +14,12 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
-    WebSocket,
-    WebSocketDisconnect,
 )
 from fastapi.responses import Response
 
 from wiguard.config import WiGuardConfig
 from wiguard.detection import TrustedProfileStore
-from wiguard.runtime import StateReader, StoreError
+from wiguard.runtime import StateReader
 
 from . import schemas
 
@@ -166,23 +163,6 @@ def timeline(
     return [schemas.TimelineEntry(**row) for row in rows]
 
 
-@router.websocket("/live")
-async def live(websocket: WebSocket, after_id: int = 0) -> None:
-    """Push new timeline entries as they appear (the database is polled every 2 s)."""
-    await websocket.accept()
-    latest = max(0, after_id)
-    try:
-        while True:
-            with StateReader.open(websocket.app.state.state_path) as db:
-                rows = db.timeline(after_id=latest, limit=200)
-            if rows:
-                latest = rows[-1]["id"]
-                await websocket.send_json(rows)
-            await asyncio.sleep(2.0)
-    except (WebSocketDisconnect, StoreError):
-        return
-
-
 # --- CSV export ----------------------------------------------------------------------
 
 
@@ -246,6 +226,11 @@ def _sensor_status(status: dict[str, Any] | None, flush_interval: float) -> sche
             detail=f"Offline replay of {status.get('source', 'a capture')}, not a live feed.",
             status=status,
         )  # fmt: skip
+    if status.get("mode") == "failed":
+        return schemas.SensorStatus(
+            state="failed", last_update=observed_at, age_seconds=age, stale_after_seconds=None,
+            detail=f"The sensor stopped with an error: {status.get('error')}", status=status,
+        )  # fmt: skip
     stale_after = max(15.0, 3 * float(status.get("flush_interval_seconds", flush_interval)))
     stale = age > stale_after
     return schemas.SensorStatus(
@@ -273,5 +258,13 @@ def _csv(filename: str, columns: list[str], rows: list[dict[str, Any]]) -> Respo
 
 def _cell(value: Any) -> Any:
     if isinstance(value, list):
-        return "|".join(str(item) for item in value)
-    return "" if value is None else value
+        value = "|".join(str(item) for item in value)
+    if value is None:
+        return ""
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        # SSIDs come from the air: "=HYPERLINK(...)" must stay text in a spreadsheet.
+        return "'" + value
+    return value
+
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")

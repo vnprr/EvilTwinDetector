@@ -122,9 +122,20 @@ sudo PYTHONPATH=. .venv/bin/python ../experiments/lab_trial.py --trial-id A1-01 
 ```
 
 `evaluate` writes `trials.csv` (one row per trial and method: detected, TTD,
-false positives, cause of a miss) and `summary.csv` (per scenario and method:
-detections, median and max TTD, FP/h). The counting rules are in
+false positives, cause of a miss), `summary.csv` (per scenario and method:
+detections, min/median/max TTD, FP/h) and `confusion.csv` (TP/FN/FP/TN on
+trials, recall, precision). `--without MODULE` (repeatable) sets a module's
+weight to 0 for ablation. The counting rules are in
 `backend/wiguard/evaluation/trials.py`.
+
+The channel plan is a factor of the experiment, fixed in the protocol and
+never derived from the rogue AP's channel: `--channels 6` (protection: the lab
+network's channels) or `--channels all` (inventory: every channel of
+`config.yaml`). Default durations are 5 + 5 + 5 min.
+
+Feature stability between sessions (H1): `experiments/feature_stability.py
+session1.pcap session2.pcap ...` prints fingerprint, clock skew and RSSI per
+session and BSSID as CSV.
 
 ## Commands
 
@@ -152,11 +163,14 @@ make openapi   # after changing the API: refresh frontend/openapi.json
 
 ## Limitations
 
-- **Channel hopping hides deauth storms.** Rates are frames per second over a
-  10 s window of wall-clock time. With all 38 channels the sensor listens on
-  one channel 0.5 s out of ~21 s, and a storm never reaches the threshold
-  (`experiments/hopping_simulation.py`). Listen on the protected network's
-  channels only.
+- **Channel hopping.** Deauthentication rates are frames per second of
+  *listening*: with N channels the sensor hears each one ~1/N of the time, so
+  the count is divided by that time, over a window of at least one pass over
+  the channels. With all 38 channels a rate rests on one 0.55 s visit, so a
+  rate needs at least 10 frames in the window. This is simulated
+  (`experiments/hopping_simulation.py`), not yet checked on the card. The
+  channel plan of a saved capture comes from its `.meta.json`; a capture
+  without one is treated as recorded on one channel.
 - Synthetic scenarios validate detector logic, not radio reality.
 - The score is a heuristic ranking, not a calibrated probability.
 - First real-hardware check: [docs/measurements/2026-12-11-nasluch-domowy-15min.md](docs/measurements/2026-12-11-nasluch-domowy-15min.md)

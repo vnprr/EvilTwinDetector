@@ -17,7 +17,14 @@ from rich.logging import RichHandler
 from wiguard.analysis import analyze_pcap
 from wiguard.capture import AdapterError, ChannelHoppingCapture
 from wiguard.config import ConfigError, WiGuardConfig, load_config
-from wiguard.detection import ProfileError, TrustedProfile, TrustedProfileStore, enroll, merge
+from wiguard.detection import (
+    Module,
+    ProfileError,
+    TrustedProfile,
+    TrustedProfileStore,
+    enroll,
+    merge,
+)
 from wiguard.pipeline import DetectionPipeline, PipelineResult
 from wiguard.runmeta import write_run_metadata
 from wiguard.runtime import RecordSummary, Sensor, StateWriter, StoreError, replay_pcap
@@ -307,10 +314,15 @@ def evaluate(
     ],
     output: Annotated[Path, typer.Option(help="Folder for the CSV results.")] = Path("results"),
     profiles: Profiles = None,
+    without: Annotated[
+        list[Module] | None,
+        typer.Option(help="Ablation: set this module's weight to 0 (repeatable)."),
+    ] = None,
 ) -> None:
     """Score recorded lab trials (ground_truth.json + pcap) for WiGuard and baseline B0."""
     from wiguard.evaluation.trials import (
         METHODS,
+        confusion,
         load_trials,
         replay_trial,
         score_trial,
@@ -319,6 +331,10 @@ def evaluate(
     )
 
     config = _settings(ctx, profiles=profiles)
+    if without:
+        weights = dict(config.detection.correlation.module_weights)
+        weights.update({module: 0.0 for module in without})
+        config = config.with_overrides({"detection.correlation.module_weights": weights})
     trusted = TrustedProfileStore(config.detection.identity.trusted_profiles_path).load()
     if not trusted:
         raise typer.BadParameter(
@@ -331,9 +347,16 @@ def evaluate(
     summary = summarize(results)
     write_csv(output / "trials.csv", [result.to_dict() for result in results])
     write_csv(output / "summary.csv", summary)
-    write_run_metadata(output / "summary.csv", config, command="evaluate", trials=str(trials))
+    write_csv(output / "confusion.csv", confusion(results))
+    write_run_metadata(
+        output / "summary.csv",
+        config,
+        command="evaluate",
+        trials=str(trials),
+        without=[module.value for module in without or []],
+    )
     report.print_summary(summary)
-    report.console.print(f"Wrote {output / 'trials.csv'} and {output / 'summary.csv'}.")
+    report.console.print(f"Wrote trials.csv, summary.csv and confusion.csv to {output}.")
 
 
 # --- helpers ----------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """Feature extraction: from raw 802.11 packets to per-AP profiles."""
 
 from .clock import ClockSkewEstimator, LinearFit, fit_line
-from .disruption import DisruptionCounter, DisruptionStats
+from .disruption import DisruptionCounter, DisruptionStats, HopPlan
 from .frames import BeaconFrame, DisruptionFrame, Frame, frequency_to_channel, parse_frame
 from .ie import IEFingerprint, InformationElement, build_ie_fingerprint
 from .profile import APProfile, APSummary, APTracker
@@ -20,6 +20,7 @@ __all__ = [
     "DisruptionFrame",
     "DisruptionStats",
     "Frame",
+    "HopPlan",
     "IEFingerprint",
     "InformationElement",
     "LinearFit",

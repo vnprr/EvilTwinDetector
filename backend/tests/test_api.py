@@ -81,10 +81,14 @@ def test_csv_export(client) -> None:
     assert len(rows) == 2
 
 
-def test_live_websocket_sends_timeline_entries(client) -> None:
-    with client.websocket_connect("/api/live?after_id=0") as socket:
-        entries = socket.receive_json()
-    assert entries and all("message" in entry for entry in entries)
+def test_csv_cells_cannot_become_formulas() -> None:
+    """An attacker chooses the SSID; a spreadsheet must show it as text."""
+    from wiguard.api.routes import _cell
+
+    assert _cell('=HYPERLINK("http://x","y")') == '\'=HYPERLINK("http://x","y")'
+    assert _cell("-1+2") == "'-1+2"
+    assert _cell("HomeNet") == "HomeNet"
+    assert _cell(-45) == -45  # numbers stay numbers
 
 
 def test_unusable_database_is_reported(tmp_path, config) -> None:
@@ -100,6 +104,7 @@ def test_unusable_database_is_reported(tmp_path, config) -> None:
         (None, "unknown"),
         ({"mode": "replay", "observed_at": 1.0, "source": "x.pcap"}, "replay"),
         ({"mode": "live", "observed_at": 1.0, "flush_interval_seconds": 5}, "stale"),
+        ({"mode": "failed", "observed_at": 1.0, "error": "AdapterError: gone"}, "failed"),
     ],
 )
 def test_sensor_states(tmp_path, config, status, state) -> None:

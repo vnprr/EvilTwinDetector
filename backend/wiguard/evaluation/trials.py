@@ -27,7 +27,10 @@ Counting rules (thesis, chapter 5):
   Repeated detections of the same AP in one trial count as one event;
 * FP/h: out-of-window false positives per hour of attack-free capture;
 * FN cause: whether the capture contains any frame of ``rogue_bssid`` in the
-  attack window at all.
+  attack window at all;
+* confusion matrix on trials: an attack trial is TP when detected and FN
+  otherwise; a benign trial is FP when it has any false positive and TN
+  otherwise. Recall and precision are empty when their denominator is zero.
 """
 
 from __future__ import annotations
@@ -47,6 +50,7 @@ from wiguard.correlation import Classification, Role
 from wiguard.detection import TrustedProfile
 from wiguard.features import BeaconFrame
 from wiguard.pipeline import DetectionPipeline
+from wiguard.runmeta import recorded_hop_plan
 
 METHODS = ("wiguard", "b0")
 LEGIT_IS_FP_SCENARIOS = ("A1", "A4")
@@ -119,7 +123,7 @@ def replay_trial(
     profiles = list(profiles)
     trusted_ssids = {profile.ssid for profile in profiles}
     trusted_bssids = {profile.bssid for profile in profiles}
-    pipeline = DetectionPipeline(config, profiles)
+    pipeline = DetectionPipeline(config, profiles, hop_plan=recorded_hop_plan(pcap))
     runtime = config.runtime
     detections: list[Detection] = []
     alerting: dict[str, set[str]] = {method: set() for method in METHODS}
@@ -237,6 +241,7 @@ def summarize(results: Iterable[TrialResult]) -> list[dict[str, object]]:
                 "method": method,
                 "trials": len(group),
                 "detected": sum(r.detected for r in group) if scenario.startswith("A") else None,
+                "ttd_min_s": min(ttds) if ttds else None,
                 "ttd_median_s": round(statistics.median(ttds), 1) if ttds else None,
                 "ttd_max_s": max(ttds) if ttds else None,
                 "false_positives": sum(r.false_positives for r in group),
@@ -245,6 +250,32 @@ def summarize(results: Iterable[TrialResult]) -> list[dict[str, object]]:
             }
         )
     return rows
+
+
+def confusion(results: Iterable[TrialResult]) -> list[dict[str, object]]:
+    """Trial-level confusion matrix and recall/precision, one row per method."""
+    counts: defaultdict[str, dict[str, int]] = defaultdict(
+        lambda: {"tp": 0, "fn": 0, "fp": 0, "tn": 0}
+    )
+    for result in results:
+        row = counts[result.method]
+        if result.scenario.startswith("A"):
+            row["tp" if result.detected else "fn"] += 1
+        else:
+            row["fp" if result.false_positives else "tn"] += 1
+    return [
+        {
+            "method": method,
+            **row,
+            "recall": _ratio(row["tp"], row["tp"] + row["fn"]),
+            "precision": _ratio(row["tp"], row["tp"] + row["fp"]),
+        }
+        for method, row in sorted(counts.items())
+    ]
+
+
+def _ratio(numerator: int, denominator: int) -> float | None:
+    return round(numerator / denominator, 3) if denominator else None
 
 
 def write_csv(path: Path, rows: list[dict[str, object]]) -> None:

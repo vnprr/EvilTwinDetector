@@ -9,6 +9,10 @@ enrollment are needed, which complements the trusted-profile check.
 The comparison needs a real majority, so it only runs for SSIDs with at least
 ``min_same_ssid_aps`` APs; one legitimate AP plus one twin is a job for
 identity verification.
+
+APs are compared within one band. The 2.4 GHz and 5 GHz radios of one router
+legitimately advertise different elements (e.g. VHT only on 5 GHz), so mixing
+them made the minority band look like an impostor (audit 04.11, P1-2).
 """
 
 from __future__ import annotations
@@ -49,10 +53,10 @@ class EnvironmentAnomalyDetector:
         self.beacon_interval_delta_tu = beacon_interval_delta_tu
 
     def evaluate(self, summaries: Sequence[APSummary]) -> list[DetectionEvent]:
-        groups: defaultdict[str, list[APSummary]] = defaultdict(list)
+        groups: defaultdict[tuple[str, str], list[APSummary]] = defaultdict(list)
         for summary in summaries:
             if summary.ssid and summary.frames >= self.min_frames:
-                groups[summary.ssid].append(summary)
+                groups[(summary.ssid, band(summary.channels))].append(summary)
         events = []
         for group in groups.values():
             if len(group) >= self.min_same_ssid_aps:
@@ -87,7 +91,7 @@ class EnvironmentAnomalyDetector:
                         ssid=summary.ssid,
                         signals=tuple(signals),
                         last_seen=summary.last_seen,
-                        context={"same_ssid_aps": len(group)},
+                        context={"same_ssid_aps": len(group), "band": band(summary.channels)},
                     )
                 )
         return events
@@ -177,6 +181,13 @@ class EnvironmentAnomalyDetector:
                 "threshold_tu": self.beacon_interval_delta_tu,
             },
         )
+
+
+def band(channels: Sequence[int]) -> str:
+    """Frequency band of an AP from its channel numbers (1-14: 2.4 GHz, higher: 5 GHz)."""
+    if not channels:
+        return "unknown"
+    return "2.4GHz" if min(channels) <= 14 else "5GHz"
 
 
 def _jaccard_distance(left: Iterable[Hashable], right: Iterable[Hashable]) -> float:

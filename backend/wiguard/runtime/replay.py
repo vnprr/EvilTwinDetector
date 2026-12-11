@@ -16,6 +16,7 @@ from scapy.utils import PcapReader
 
 from wiguard.config import WiGuardConfig
 from wiguard.pipeline import DetectionPipeline
+from wiguard.runmeta import recorded_hop_plan
 
 from .writer import RecordSummary, StateWriter
 
@@ -29,7 +30,7 @@ def replay_pcap(
 ) -> RecordSummary:
     runtime = config.runtime
     step = step_seconds or runtime.flush_interval_seconds
-    pipeline = DetectionPipeline.from_config(config)
+    pipeline = DetectionPipeline.from_config(config, hop_plan=recorded_hop_plan(pcap))
 
     def flush(at: float) -> RecordSummary:
         result = pipeline.evaluate(now=at, evidence_window=runtime.evidence_window_seconds)
