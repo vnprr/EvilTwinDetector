@@ -8,7 +8,9 @@ the trusted AP's BSSID on channel 6 at 50 frames/s for t = 120-180 s.
 The capture is filtered by a hop schedule: a frame is kept only if it was sent
 while the sensor was tuned to its channel and past the settle time. The result
 is replayed exactly like a live run (one evaluation every 5 s), and the alert
-times are read back from the state database.
+times are read back from the state database. Each filtered capture gets a
+``.meta.json`` with its channel plan, as a real ``--save-pcap`` run does, so the
+replay measures deauthentication rates per second of listening.
 
 Simplifications: no frame loss and no reception from adjacent channels; the
 time ``iw`` needs to retune is not counted. The numbers are therefore lower
@@ -30,6 +32,7 @@ from wiguard.analysis import analyze_pcap
 from wiguard.config import CHANNELS_2GHZ, CHANNELS_5GHZ, WiGuardConfig
 from wiguard.detection import TrustedProfileStore, enroll
 from wiguard.evaluation.synthetic import HOME, START, TWIN_VENDOR, deauth_flood
+from wiguard.runmeta import write_run_metadata
 from wiguard.runtime import StateWriter, replay_pcap
 
 DURATION_S = 600.0
@@ -96,6 +99,8 @@ def main() -> None:
             ]
             pcap = work / "run.pcap"
             wrpcap(str(pcap), sorted((p for s in kept for p in s), key=lambda p: p.time))
+            plan = config.with_overrides({"capture.channels": list(schedule or (HOME.channel,))})
+            write_run_metadata(pcap, plan, command="hopping_simulation")
             database = work / f"{len(schedule or ())}.db"
             with StateWriter.open(database) as store:
                 replay_pcap(pcap, config, store)

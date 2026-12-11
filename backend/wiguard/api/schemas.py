@@ -35,7 +35,7 @@ class Stats(BaseModel):
 
 
 class SensorStatus(BaseModel):
-    state: Literal["online", "stale", "replay", "unknown"]
+    state: Literal["online", "stale", "replay", "failed", "unknown"]
     last_update: float | None
     age_seconds: float | None
     stale_after_seconds: float | None

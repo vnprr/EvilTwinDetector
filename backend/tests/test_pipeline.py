@@ -8,6 +8,7 @@ import pytest
 
 from builders import FIXTURES, MANIFEST, START, beacon, deauth
 from wiguard.analysis import analyze_pcap
+from wiguard.config import WiGuardConfig
 from wiguard.evaluation import (
     evaluate_manifest,
     evaluate_scenario,
@@ -75,3 +76,16 @@ def test_a_threshold_in_the_config_changes_the_verdict(config) -> None:
         }
     )
     assert analyze_pcap(pcap, relaxed, trusted_profiles=[]).alerts == []
+
+
+def test_a_saved_capture_is_analysed_with_its_recorded_channel_plan(tmp_path) -> None:
+    """Deauth rates depend on how long each channel was heard, so replay uses the
+    plan from <pcap>.meta.json, not today's config; no metadata = one channel."""
+    from wiguard.features import HopPlan
+    from wiguard.runmeta import recorded_hop_plan, write_run_metadata
+
+    pcap = tmp_path / "run.pcap"
+    assert recorded_hop_plan(pcap) == HopPlan()
+    recorded = WiGuardConfig().with_overrides({"capture.channels": [1, 6, 11]})
+    write_run_metadata(pcap, recorded)
+    assert recorded_hop_plan(pcap) == HopPlan(channels=3, slot_seconds=0.55)

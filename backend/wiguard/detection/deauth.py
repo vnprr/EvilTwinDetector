@@ -25,6 +25,7 @@ class _Episode:
     last_seen: float
     signals: dict[str, Signal] = field(default_factory=dict)
     peak_rate_per_s: float = 0.0
+    listen_seconds: float = 0.0
     frames: int = 0
     channels: set[int] = field(default_factory=set)
     sources: set[str] = field(default_factory=set)
@@ -38,6 +39,7 @@ class DeauthStormDetector:
         disassoc_rate_threshold: float = 5.0,
         broadcast_rate_threshold: float = 5.0,
         unicast_rate_threshold: float = 5.0,
+        min_window_frames: int = 10,
     ) -> None:
         self.rate_thresholds = {
             "deauthentication": deauth_rate_threshold,
@@ -45,6 +47,7 @@ class DeauthStormDetector:
         }
         self.broadcast_rate_threshold = broadcast_rate_threshold
         self.unicast_rate_threshold = unicast_rate_threshold
+        self.min_window_frames = min_window_frames
         self._episodes: dict[str, _Episode] = {}
 
     def add(self, stats: DisruptionStats) -> None:
@@ -60,6 +63,7 @@ class DeauthStormDetector:
         episode.last_seen = stats.last_seen
         episode.frames += 1
         episode.peak_rate_per_s = max(episode.peak_rate_per_s, stats.rate_per_s)
+        episode.listen_seconds = stats.listen_seconds
         episode.channels.update(stats.channels)
         episode.sources.update(stats.sources)
         for signal in signals:
@@ -85,6 +89,7 @@ class DeauthStormDetector:
                         "duration_s": round(episode.last_seen - episode.first_seen, 3),
                         "storm_frames": episode.frames,
                         "peak_rate_per_s": round(episode.peak_rate_per_s, 3),
+                        "rate_listen_seconds": round(episode.listen_seconds, 3),
                         "channels": sorted(episode.channels),
                         "sources": sorted(episode.sources),
                     },
@@ -93,6 +98,10 @@ class DeauthStormDetector:
         return events
 
     def _signals(self, stats: DisruptionStats) -> list[Signal]:
+        # While hopping, a rate rests on a short visit to the channel; a handful of
+        # ordinary disconnections must not be extrapolated into a storm.
+        if stats.window_frames < self.min_window_frames:
+            return []
         signals = []
         threshold = self.rate_thresholds[stats.kind]
         if stats.rate_per_s >= threshold:

@@ -1,4 +1,4 @@
-# WiGuard — architektura i logika detekcji (stan: 30.10.2026)
+# WiGuard — architektura i logika detekcji (stan: 11.12.2026)
 
 Dokument opisuje **to, co jest zaimplementowane i przetestowane** w `backend/wiguard`.
 Może służyć jako materiał do rozdziałów 3–4 pracy. Liczby progów to wartości
@@ -52,7 +52,7 @@ można później odtworzyć z inną konfiguracją (metoda odniesienia, ablacja).
 | Numery sekwencyjne | arytmetyka numerów seryjnych (RFC 1982): krok w przód < 2048 to postęp, w przeciwnym razie skok wstecz | restart lub drugi nadajnik |
 | Interwał i jitter beaconów | różnice TSF kolejnych beaconów zaokrąglone do wielokrotności interwału | konfiguracja AP |
 | RSSI | średnia i odchylenie w oknie | położenie nadajnika |
-| Deauth/disassoc | tempo w oknie przesuwnym 10 s, osobno broadcast i unicast | wypychanie klientów |
+| Deauth/disassoc | ramki na sekundę **nasłuchu** w oknie przesuwnym (≥ 10 s i ≥ jeden obieg kanałów), osobno broadcast i unicast | wypychanie klientów |
 
 Statystyki IE i interwału liczone są tylko z beaconów (odpowiedzi na sondowanie
 mają inny zestaw elementów i nie trzymają się harmonogramu).
@@ -69,21 +69,41 @@ Siła sygnału: **HIGH = 1,0**, **MEDIUM = 0,6**, **LOW = 0,3**.
 | | `rssi_shifted` | MEDIUM | \|ΔRSSI\| ≥ max(12 dB, 4σ z enrollmentu) |
 | | `sequence_backward_jump` | MEDIUM | więcej skoków wstecz niż podczas enrollmentu |
 | identity (duplikat BSSID) | `duplicate_bssid_clock_split` | HIGH | dwa pasma rezyduów TSF: przerwa ≥ 10 ms i ≥ 4× szerokość pasma, pasma przeplatają się w czasie (≥ 4 przejścia) |
-| | `duplicate_bssid_channel_conflict` | HIGH | ten sam BSSID nadaje na dwóch kanałach w nakładających się przedziałach czasu |
+| | `duplicate_bssid_channel_conflict` | HIGH | ten sam BSSID nadaje na dwóch kanałach naprzemiennie (≥ 4 przejścia między kanałami) |
 | | `duplicate_bssid_ie_split` | HIGH | pasma mają różne fingerprinty IE |
 | | `duplicate_bssid_sequence_conflict` | MEDIUM | przy przełączeniu pasma numer sekwencyjny cofa się |
 | | `duplicate_bssid_rssi_split` | MEDIUM | pasma różnią się RSSI o ≥ 10 dB |
-| environment | `same_ssid_ie_fingerprint_outlier` | HIGH | fingerprint inny niż u większości AP z tym SSID (≥ 3 AP, większość ≥ 60%) |
+| environment | `same_ssid_ie_fingerprint_outlier` | HIGH | fingerprint inny niż u większości AP z tym SSID w tym samym paśmie (≥ 3 AP, większość ≥ 60% i ≥ 2 AP) |
 | | `same_ssid_vendor_oui_outlier` | HIGH | odległość Jaccarda OUI ≥ 0,75 |
 | | `same_ssid_ie_shape_outlier` | MEDIUM | odległość Jaccarda zbioru IE ≥ 0,45 |
 | | `same_ssid_beacon_interval_outlier` | MEDIUM | różnica interwału ≥ 20 TU |
-| deauth storm | `management_frame_rate_high` | HIGH | ≥ 10 deauth/s lub ≥ 5 disassoc/s |
+| deauth storm | `management_frame_rate_high` | HIGH | ≥ 10 deauth/s lub ≥ 5 disassoc/s (każdy sygnał burzy wymaga ≥ 10 ramek w oknie) |
 | | `broadcast_flood` | HIGH | ≥ 5 ramek broadcast/s |
 | | `targeted_unicast_burst` | MEDIUM | ≥ 5 ramek unicast/s |
 
 Dlaczego dwa pasma muszą się **przeplatać**: restart AP również daje dwie proste
 TSF (przed i po), ale jedna po drugiej. Bliźniak nadaje równocześnie z oryginałem,
 więc obserwacje skaczą między pasmami.
+
+Dlaczego **pasmo**: radia 2,4 i 5 GHz jednego routera legalnie mają inny zestaw
+elementów (np. VHT tylko w 5 GHz). Porównywane razem dawały fałszywe `suspicious`
+na radiu z mniejszości (audyt 04.11, P1-2). Dlaczego **przeplatanie kanałów**:
+legalna zmiana kanału, także tam i z powrotem, daje jedno lub dwa przejścia, a dwa
+równoczesne radia — przejście przy każdym obiegu sensora (P1-3).
+
+**Tempo ramek rozłączenia przy przełączaniu kanałów** (audyt 04.11, P0-6). Sensor
+przełączający się po N kanałach słyszy dany kanał przez ok. 1/N czasu. Tempo liczone
+na sekundę zegara byłoby N razy zaniżone (przy 38 kanałach burza 50 ramek/s
+wyglądała na ok. 1 ramkę/s). Dlatego tempo = ramki w oknie / czas nasłuchu kanału w
+oknie, gdzie okno to większa z wartości `disruption_window_seconds` i jednego obiegu
+(N × (postój + czas ustalenia)), a czas nasłuchu = okno / N. Przy 38 kanałach okno
+ma 20,9 s, a czas nasłuchu 0,55 s, więc tempo opiera się na jednym postoju i jest
+ekstrapolacją. Żeby kilka zwykłych rozłączeń nie dało „burzy”, sygnał wymaga co
+najmniej `min_window_frames` (10) ramek w oknie. Plan kanałów nagrania jest zapisany
+w `*.meta.json`; `analyze`, `replay` i `evaluate` używają planu nagrania, a nagranie
+bez metadanych traktują jak nasłuch jednego kanału (tempo może być wtedy tylko
+zaniżone). Wynik `experiments/hopping_simulation.py` (burza wykryta po ok. 29 s przy
+38 kanałach) jest symulacją bez strat ramek, nie pomiarem.
 
 Burza deauth jest śledzona jako **epizod** na BSSID (od pierwszej do ostatniej ramki
 powyżej progu, nowy epizod po 60 s ciszy). Tysiąc ramek to jeden dowód, nie tysiąc.
@@ -135,6 +155,11 @@ SSID trafia do jego dowodów jako zdarzenie powiązane (`linked_from`).
   sygnałów, a nie przy każdym zapisie (co 5 s).
 * **Historia metryk** (RSSI, skew) — próbka na AP przy każdym zapisie, w którym AP
   był słyszany; maksymalnie 2000 próbek na AP.
+* **Awaria sensora** (np. karta nie wraca do trybu monitor) kończy program kodem
+  ≠ 0, a przed zakończeniem zapisuje w bazie stan `failed` z treścią błędu; API i
+  panel pokazują wtedy „failed”, a nie zwykły brak aktualizacji.
+* **Eksport CSV** poprzedza apostrofem komórki zaczynające się od `=`, `+`, `-`, `@`:
+  SSID wybiera napastnik, a arkusz nie może go wykonać jako formuły.
 * **API** dostaje wyłącznie `StateReader` — klasę bez metod zapisu — a ta otwiera
   bazę SQLite w trybie `mode=ro`. Zapis jest więc niemożliwy na dwóch poziomach:
   typów (sprawdza mypy) i samej bazy. Brak bazy = pusty stan, baza ze złym schematem = 503 z
@@ -148,7 +173,13 @@ SSID trafia do jego dowodów jako zdarzenie powiązane (`linked_from`).
   w raporcie przypomina o enrollmencie.
 * **Restart zaufanego AP** daje sygnał `sequence_backward_jump` (MEDIUM →
   `info`). To zamierzone: zdarzenie jest widoczne, ale nie jest alarmem.
-* **Moduł environment** wymaga co najmniej trzech AP z tym samym SSID.
+* **Moduł environment** wymaga co najmniej trzech AP z tym samym SSID w jednym paśmie.
+* **Przełączanie kanałów**: tempo deauth to ekstrapolacja z krótkiego nasłuchu;
+  plan zakłada równy postój na każdym kanale (kanały, których karta nie może
+  ustawić, skracają obieg). Nie sprawdzono tego jeszcze na prawdziwej karcie.
+* **Profil zaufany** przechowuje jeden dominujący fingerprint i jedną wartość skew
+  (bez niepewności); legalny AP z kilkoma wariantami fingerprintu dałby
+  `ie_fingerprint_changed`.
 * **Czas lokalny** to zegar systemowy hosta; korekty NTP w trakcie pomiaru wpływają
   na estymację skew. Skew wymaga 50 próbek TSF na AP (przy skakaniu po 38 kanałach
   to kilka minut).
@@ -157,7 +188,7 @@ SSID trafia do jego dowodów jako zdarzenie powiązane (`linked_from`).
 
 ## 8. Weryfikacja
 
-`pytest` (122 testy, w tym testy własnościowe hypothesis) obejmuje parser na rzeczywiście serializowanych ramkach,
+`pytest` (145 testów, w tym testy własnościowe hypothesis; 144 zaliczone, 1 pominięty bez nagrania z karty) obejmuje parser na rzeczywiście serializowanych ramkach,
 każdą cechę, każdy detektor (także przypadki, które **nie** mogą alarmować: jeden
 zegar, restart, zmiana kanału, jednorodna sieć firmowa), reguły projektowe
 korelacji, konfigurację, cykl życia alertów, tryb tylko do odczytu, API i CLI.
