@@ -18,7 +18,7 @@ from wiguard.runtime import StateWriter
 
 REAL = "00:11:22:aa:00:01"
 TWIN = "02:de:ad:be:ef:01"
-OPENAPI = Path(__file__).parents[1] / "dashboard" / "openapi.json"
+OPENAPI = Path(__file__).parents[2] / "frontend" / "openapi.json"
 
 
 @pytest.fixture
@@ -112,5 +112,5 @@ def test_sensor_states(tmp_path, config, status, state) -> None:
 
 
 def test_dashboard_types_are_generated_from_the_current_api(config) -> None:
-    """dashboard/openapi.json must match the API; regenerate with `npm run api:types`."""
+    """frontend/openapi.json must match the API; regenerate with `npm run api:types`."""
     assert json.loads(OPENAPI.read_text()) == create_app(config).openapi()

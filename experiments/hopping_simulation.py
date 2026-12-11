@@ -14,7 +14,7 @@ Simplifications: no frame loss and no reception from adjacent channels; the
 time ``iw`` needs to retune is not counted. The numbers are therefore lower
 bounds on what a real sensor achieves, not measurements.
 
-    uv run python experiments/hopping_simulation.py
+    cd backend && PYTHONPATH=. .venv/bin/python ../experiments/hopping_simulation.py
 """
 
 from __future__ import annotations

@@ -1,35 +1,30 @@
-# Everyday commands. Python runs through uv (https://docs.astral.sh/uv/), the dashboard through npm.
+# Everyday commands. The backend runs from backend/.venv, the frontend through npm.
 
+PY := backend/.venv/bin/python
 DEMO := /tmp/wiguard-demo
 FIXTURES := tests/pcap_fixtures/synthetic
 
-.PHONY: install check lint types test api-types demo
+.PHONY: install check test demo api-types
 
-install:            ## Python and dashboard dependencies, exactly as locked
-	uv sync --frozen
-	cd dashboard && npm ci
+install:            ## Python virtualenv and frontend packages, exactly as pinned
+	python3 -m venv backend/.venv
+	backend/.venv/bin/pip install -r backend/requirements.txt
+	cd frontend && npm ci
 
-check: lint types test  ## everything CI runs
-
-lint:
-	uv run ruff check src tests
-	uv run ruff format --check src tests
-	cd dashboard && npm run lint
-
-types:
-	uv run mypy
-	cd dashboard && npm run typecheck
+check:              ## everything CI runs
+	cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy
+	cd backend && .venv/bin/pytest
+	cd frontend && npm run check && npm test
 
 test:
-	uv run pytest
-	cd dashboard && npm test
+	cd backend && .venv/bin/pytest
 
-api-types:          ## regenerate the dashboard's TypeScript types after changing the API
-	uv run wiguard api --print-openapi > dashboard/openapi.json
-	cd dashboard && npm run api:types
+api-types:          ## regenerate the frontend's TypeScript types after changing the API
+	cd backend && .venv/bin/python -m wiguard api --print-openapi > ../frontend/openapi.json
+	cd frontend && npm run api:types
 
-demo:               ## replay the classic Evil Twin scenario and serve it to the dashboard
-	uv run wiguard enroll --pcap $(FIXTURES)/enroll_home.pcap --output $(DEMO)/profiles.json
+demo:               ## replay the classic Evil Twin scenario and serve it to the frontend
+	cd backend && .venv/bin/python -m wiguard enroll --pcap $(FIXTURES)/enroll_home.pcap --output $(DEMO)/profiles.json
 	rm -f $(DEMO)/state.db
-	uv run wiguard replay $(FIXTURES)/classic_evil_twin.pcap --profiles $(DEMO)/profiles.json --state-path $(DEMO)/state.db --step 1
-	uv run wiguard api --profiles $(DEMO)/profiles.json --state-path $(DEMO)/state.db
+	cd backend && .venv/bin/python -m wiguard replay $(FIXTURES)/classic_evil_twin.pcap --profiles $(DEMO)/profiles.json --state-path $(DEMO)/state.db --step 1
+	cd backend && .venv/bin/python -m wiguard api --profiles $(DEMO)/profiles.json --state-path $(DEMO)/state.db
