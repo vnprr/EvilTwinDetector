@@ -188,7 +188,8 @@ async def live(websocket: WebSocket, after_id: int = 0) -> None:
 
 @router.get("/export/alerts.csv", tags=["export"], response_class=Response)
 def export_alerts(db: Store) -> Response:
-    columns = ["id", "bssid", "ssid", "status", "classification", "score", "modules",
+    columns = ["id", "bssid", "ssid", "status", "classification", "role", "score",
+               "modules",
                "signal_names", "first_seen", "last_seen", "updates", "explanation"]  # fmt: skip
     return _csv("wiguard-alerts.csv", columns, db.alerts())
 

@@ -81,3 +81,19 @@ def test_explanation_names_the_evidence() -> None:
     assert "differs from the other APs" in alert.explanation
     assert "same_ssid_vendor_oui_outlier" in alert.explanation
     assert alert.explanation.endswith("Worth checking.")
+
+
+def test_deauth_victim_is_a_target_and_the_twin_a_suspect() -> None:
+    """P0-4: the real AP whose clients are pushed off must not be called an impostor."""
+    from builders import FIXTURES
+    from wiguard.analysis import analyze_pcap
+    from wiguard.config import WiGuardConfig
+    from wiguard.correlation import Role
+    from wiguard.detection import enroll
+
+    config = WiGuardConfig()
+    baseline = analyze_pcap(FIXTURES / "enroll_home.pcap", config, trusted_profiles=[])
+    profiles = enroll(baseline.access_points, min_frames=50)
+    result = analyze_pcap(FIXTURES / "classic_evil_twin.pcap", config, trusted_profiles=profiles)
+    roles = {alert.bssid: alert.role for alert in result.alerts}
+    assert roles == {"00:11:22:aa:00:01": Role.TARGET, "02:de:ad:be:ef:01": Role.SUSPECT}

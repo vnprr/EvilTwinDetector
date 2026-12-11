@@ -47,6 +47,18 @@ DEFAULT_MODULE_WEIGHTS: dict[Module, float] = {
 }
 
 
+class Role(StrEnum):
+    """What the AP is in the incident.
+
+    A deauthentication storm forged with an AP's BSSID is evidence that the AP is
+    being *attacked*, not that it is an impostor. Calling the real router
+    "suspicious" would send the operator after the victim (audit 04.11, P0-4).
+    """
+
+    SUSPECT = "suspect"  # evidence that this AP impersonates another one
+    TARGET = "target"  # only evidence that this AP's clients are being disconnected
+
+
 class Classification(StrEnum):
     INFO = "info"
     SUSPICIOUS = "suspicious"
@@ -63,6 +75,7 @@ class CorrelatedAlert:
     ssid: str
     score: float
     classification: Classification
+    role: Role
     modules: tuple[Module, ...]
     evidence: tuple[DetectionEvent, ...]
     explanation: str
@@ -78,6 +91,7 @@ class CorrelatedAlert:
             "ssid": self.ssid,
             "score": self.score,
             "classification": self.classification.value,
+            "role": self.role.value,
             "modules": [module.value for module in self.modules],
             "signal_names": list(self.signal_names),
             "explanation": self.explanation,
@@ -161,11 +175,16 @@ class CorrelationEngine:
         classification = self.classify(score)
         ssid = next((event.ssid for event in evidence if event.ssid), "")
         evidence.sort(key=lambda event: (event.module, event.bssid))
+        only_own_storms = all(
+            event.module is Module.DEAUTH and "linked_from" not in event.context
+            for event in evidence
+        )
         return CorrelatedAlert(
             bssid=bssid,
             ssid=ssid,
             score=score,
             classification=classification,
+            role=Role.TARGET if only_own_storms else Role.SUSPECT,
             modules=tuple(sorted({event.module for event in evidence})),
             evidence=tuple(evidence),
             explanation=explain(ssid, bssid, evidence, classification),

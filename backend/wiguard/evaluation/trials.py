@@ -43,7 +43,7 @@ from pydantic import BaseModel, ConfigDict
 from scapy.utils import PcapReader
 
 from wiguard.config import WiGuardConfig
-from wiguard.correlation import Classification
+from wiguard.correlation import Classification, Role
 from wiguard.detection import TrustedProfile
 from wiguard.features import BeaconFrame
 from wiguard.pipeline import DetectionPipeline
@@ -132,7 +132,7 @@ def replay_trial(
             "wiguard": {
                 alert.bssid
                 for alert in result.alerts
-                if alert.classification is not Classification.INFO
+                if alert.classification is not Classification.INFO and alert.role is Role.SUSPECT
             },
             "b0": {
                 ap.bssid

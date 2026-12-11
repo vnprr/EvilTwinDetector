@@ -8,7 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, Self
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 SCHEMA = files(__package__).joinpath("schema.sql").read_text(encoding="utf-8")
 
 # Columns stored as JSON text and decoded when read.

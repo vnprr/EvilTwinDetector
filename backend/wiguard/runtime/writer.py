@@ -193,6 +193,7 @@ class StateWriter(StateReader):
                 "ssid": alert.ssid,
                 "status": "open",
                 "classification": alert.classification.value,
+                "role": alert.role.value,
                 "score": alert.score,
                 "modules": dumps(modules),
                 "signal_names": dumps(alert.signal_names),
@@ -219,7 +220,7 @@ class StateWriter(StateReader):
         previous = Classification(current["classification"])
         escalated = alert.classification.rank > previous.rank
         self._db.execute(
-            "UPDATE alerts SET ssid = :ssid, classification = :classification,"
+            "UPDATE alerts SET ssid = :ssid, classification = :classification, role = :role,"
             " score = max(score, :score), modules = :modules, signal_names = :signal_names,"
             " explanation = :explanation, evidence = :evidence, last_seen = :last_seen,"
             " updates = updates + 1 WHERE id = :id",
@@ -227,6 +228,7 @@ class StateWriter(StateReader):
                 "id": current["id"],
                 "ssid": alert.ssid or current["ssid"],
                 "classification": (alert.classification if escalated else previous).value,
+                "role": alert.role.value,
                 "score": alert.score,
                 "modules": dumps(sorted({*json.loads(current["modules"]), *modules})),
                 "signal_names": dumps(

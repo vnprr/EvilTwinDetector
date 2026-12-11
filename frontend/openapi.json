@@ -836,6 +836,14 @@
             ],
             "title": "Classification"
           },
+          "role": {
+            "type": "string",
+            "enum": [
+              "suspect",
+              "target"
+            ],
+            "title": "Role"
+          },
           "score": {
             "type": "number",
             "title": "Score"
@@ -896,6 +904,7 @@
           "ssid",
           "status",
           "classification",
+          "role",
           "score",
           "modules",
           "signal_names",

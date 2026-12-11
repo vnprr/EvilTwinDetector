@@ -1,4 +1,4 @@
--- WiGuard state database, schema version 3.
+-- WiGuard state database, schema version 4.
 -- Written by the sensor and `wiguard replay`; read (read-only) by the API.
 
 -- Key/value pairs: schema_version, sensor_status (JSON).
@@ -55,6 +55,7 @@ CREATE TABLE alerts (
     ssid TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('open', 'resolved')),
     classification TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('suspect', 'target')),
     score REAL NOT NULL,
     modules TEXT NOT NULL,
     signal_names TEXT NOT NULL,

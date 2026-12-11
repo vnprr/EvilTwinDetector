@@ -43,8 +43,8 @@ def test_evaluate_scores_attacks_and_benign_trials(tmp_path, capsys) -> None:
     attack = rows[("A1-01", "wiguard")]
     assert attack["detected"] == "True"
     assert 0 <= float(attack["ttd_seconds"]) <= 30
-    # The legitimate AP is the deauth victim; in A1 an alert on it is a false positive.
-    assert attack["false_positive_bssids"] in ("", HOME.bssid)
+    # The legitimate AP is the deauth victim: an alert on it would be a false positive in A1.
+    assert attack["false_positive_bssids"] == ""  # the victim is a target, not a suspect
 
     assert rows[("A1-01", "b0")]["detected"] == "True"  # a new BSSID for a known SSID
     for method in ("wiguard", "b0"):

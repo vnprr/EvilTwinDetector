@@ -101,6 +101,7 @@ class Alert(BaseModel):
     ssid: str
     status: Literal["open", "resolved"]
     classification: AlertVerdict
+    role: Literal["suspect", "target"]
     score: float
     modules: list[str]
     signal_names: list[str]
