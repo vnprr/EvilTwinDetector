@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -13,7 +14,10 @@ def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:
     with pytest.raises(SystemExit) as exit_info:
         main(argv)
     output = capsys.readouterr()
-    return int(exit_info.value.code or 0), output.out + output.err
+    # Rich colours its output on CI (GITHUB_ACTIONS) and wraps long lines at
+    # the terminal width, so drop colour codes and line breaks before matching.
+    text = re.sub(r"\x1b\[[0-9;]*m", "", output.out + output.err)
+    return int(exit_info.value.code or 0), text.replace("\n", " ")
 
 
 def test_enroll_then_analyze(tmp_path, capsys) -> None:
