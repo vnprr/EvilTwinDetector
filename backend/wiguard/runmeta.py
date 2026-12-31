@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from wiguard.config import WiGuardConfig
+from wiguard.features import HopPlan
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -41,8 +42,29 @@ def describe_run(config: WiGuardConfig, **extra: Any) -> dict[str, Any]:
     }
 
 
+def metadata_path(path: Path) -> Path:
+    return path.with_name(path.name + ".meta.json")
+
+
+def recorded_hop_plan(pcap: Path | str) -> HopPlan:
+    """The channel plan a saved capture was recorded with, from its ``.meta.json``.
+
+    Without metadata (synthetic scenarios, captures from other tools) the
+    capture is treated as recorded on one channel without hopping, which can
+    only make deauthentication rates look lower, never higher.
+    """
+    meta = metadata_path(Path(pcap))
+    if not meta.is_file():
+        return HopPlan()
+    capture = json.loads(meta.read_text(encoding="utf-8"))["config"]["capture"]
+    return HopPlan(
+        channels=len(capture["channels"]),
+        slot_seconds=capture["dwell_seconds"] + capture["channel_settle_seconds"],
+    )
+
+
 def write_run_metadata(path: Path, config: WiGuardConfig, **extra: Any) -> Path:
-    target = path.with_name(path.name + ".meta.json")
+    target = metadata_path(path)
     target.write_text(json.dumps(describe_run(config, **extra), indent=2) + "\n", encoding="utf-8")
     return target
 

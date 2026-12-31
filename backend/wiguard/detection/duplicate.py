@@ -9,7 +9,8 @@ radio channel at the same moment, which leaves two observable traces:
   residuals. To tell a twin from an AP restart (which also produces two bands,
   one after the other), the bands must *interleave in time*.
 * **Two channels.** One radio uses one channel. The same BSSID beaconing on two
-  channels during overlapping time spans means two radios.
+  channels that keep alternating in time means two radios. A legitimate channel
+  switch, even there and back again, alternates only once or twice.
 """
 
 from __future__ import annotations
@@ -120,7 +121,9 @@ class DuplicateBSSIDDetector:
             return None
         (channel_a, first), (channel_b, second) = busy[0], busy[1]
         overlap_us = min(first[-1], second[-1]) - max(first[0], second[0])
-        if overlap_us <= 0:
+        on_two = [s.channel for s in samples if s.channel in (channel_a, channel_b)]
+        transitions = sum(1 for previous, current in pairwise(on_two) if previous != current)
+        if overlap_us <= 0 or transitions < self.min_transitions:
             return None  # one channel after the other: a legitimate channel switch
         channels = sorted((channel_a, channel_b))
         return Signal(
@@ -130,6 +133,7 @@ class DuplicateBSSIDDetector:
             details={
                 "channels": channels,
                 "overlap_s": round(overlap_us / 1_000_000.0, 3),
+                "channel_transitions": transitions,
                 "samples_per_channel": {str(ch): len(by_channel[ch]) for ch in channels},
             },
         )

@@ -105,6 +105,8 @@ class DeauthStormSettings(_Section):
     disassoc_rate_threshold: PositiveFloat = 5.0
     broadcast_rate_threshold: PositiveFloat = 5.0
     unicast_rate_threshold: PositiveFloat = 5.0
+    min_window_frames: PositiveInt = 10
+    """A rate counts only when the window holds at least this many frames."""
 
 
 class EnvironmentAnomalySettings(_Section):

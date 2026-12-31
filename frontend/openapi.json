@@ -1142,6 +1142,12 @@
             "exclusiveMinimum": 0.0,
             "title": "Unicast Rate Threshold",
             "default": 5.0
+          },
+          "min_window_frames": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Min Window Frames",
+            "default": 10
           }
         },
         "additionalProperties": false,
@@ -1232,7 +1238,8 @@
               "deauth_rate_threshold": 10.0,
               "disassoc_rate_threshold": 5.0,
               "broadcast_rate_threshold": 5.0,
-              "unicast_rate_threshold": 5.0
+              "unicast_rate_threshold": 5.0,
+              "min_window_frames": 10
             }
           },
           "environment_anomaly": {
@@ -1635,6 +1642,7 @@
               "online",
               "stale",
               "replay",
+              "failed",
               "unknown"
             ],
             "title": "State"
@@ -2099,6 +2107,7 @@
                 "broadcast_rate_threshold": 5.0,
                 "deauth_rate_threshold": 10.0,
                 "disassoc_rate_threshold": 5.0,
+                "min_window_frames": 10,
                 "unicast_rate_threshold": 5.0
               },
               "environment_anomaly": {

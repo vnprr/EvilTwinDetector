@@ -51,6 +51,30 @@ def test_evaluate_scores_attacks_and_benign_trials(tmp_path, capsys) -> None:
         assert rows[("N1-01", method)]["false_positives"] == "0"
     assert (out / "summary.csv.meta.json").is_file()
 
+    matrix = {r["method"]: r for r in csv.DictReader((out / "confusion.csv").open())}
+    assert (matrix["wiguard"]["tp"], matrix["wiguard"]["tn"]) == ("1", "1")
+    assert matrix["wiguard"]["recall"] == matrix["wiguard"]["precision"] == "1.0"
+
+
+def test_ablation_without_identity_misses_the_new_bssid(tmp_path, capsys) -> None:
+    """`--without identity_verification`: a new-BSSID clone then has no evidence left."""
+    profiles = tmp_path / "profiles.json"
+    baseline = analyze_pcap(FIXTURES / "enroll_home.pcap", WiGuardConfig(), trusted_profiles=[])
+    TrustedProfileStore(profiles).save(enroll(baseline.access_points, min_frames=50))
+    trials = tmp_path / "trials"
+    make_trial(trials, "A1-01", "A1", "ssid_clone_new_bssid.pcap", legit_bssid=HOME.bssid,
+               rogue_bssid=TWIN, attack_start=START, attack_end=START + 600)  # fmt: skip
+
+    out = tmp_path / "results"
+    code, text = run(capsys, "evaluate", str(trials), "--profiles", str(profiles),
+                     "--output", str(out), "--without", "identity_verification")  # fmt: skip
+    assert code == 0, text
+    rows = {r["method"]: r for r in csv.DictReader((out / "trials.csv").open())}
+    assert rows["wiguard"]["detected"] == "False"
+    assert rows["b0"]["detected"] == "True"  # the baseline does not use the weights
+    meta = json.loads((out / "summary.csv.meta.json").read_text())
+    assert meta["without"] == ["identity_verification"]
+
 
 def test_missed_attack_reports_why(tmp_path) -> None:
     """A rogue that never transmitted in the window is a FN with that cause."""

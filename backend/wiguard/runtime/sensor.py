@@ -55,22 +55,29 @@ class Sensor:
                 self.pipeline.process(packet)
                 tick()
 
+            failure = None
             try:
                 self.capture.run(
                     on_packet, duration_seconds=duration_seconds, on_hop=tick, save_to=save_to
                 )
+            except Exception as error:
+                # Recorded before the error propagates, so the panel shows "failed"
+                # instead of a quiet database that looks like a calm network.
+                failure = f"{type(error).__name__}: {error}"
+                raise
             finally:
-                summary = self.flush(store)
+                summary = self.flush(store, failure=failure)
         return summary
 
-    def flush(self, store: StateWriter) -> RecordSummary:
+    def flush(self, store: StateWriter, *, failure: str | None = None) -> RecordSummary:
         runtime = self.config.runtime
         now = time.time()
         result = self.pipeline.evaluate(now=now, evidence_window=runtime.evidence_window_seconds)
         summary = store.record(result, observed_at=now, resolve_after=runtime.alert_resolve_seconds)
         store.set_status(
             {
-                "mode": "live",
+                "mode": "failed" if failure else "live",
+                "error": failure,
                 "observed_at": now,
                 "flush_interval_seconds": runtime.flush_interval_seconds,
                 "interface": self.config.capture.interface,

@@ -10,7 +10,14 @@ Timeline of a trial::
     |-- before --|------ attack (hostapd running) ------|-- after --|
     capture starts                                                  capture ends
 
-Benign trials (N1-N6) skip hostapd: pass no --hostapd-conf.
+Benign trials (N1-N6) skip hostapd: pass no --hostapd-conf. The default
+durations (5 + 5 + 5 min) follow the thesis, section 5.3.
+
+The channel plan (--channels) is a factor of the experiment fixed in the
+protocol, never chosen from the rogue AP's channel: "protection" = the lab
+network's channels only, "inventory" = all channels of config.yaml (pass
+--channels all). The plan is recorded in capture.pcap.meta.json and used by
+`wiguard evaluate` to measure deauthentication rates per second of listening.
 
 Run from the backend folder, as root (monitor mode and hostapd need it):
 
@@ -43,11 +50,13 @@ def main() -> None:
     parser.add_argument("--hostapd-conf", type=Path, help="Rogue AP configuration (A* only).")
     parser.add_argument("--legit-bssid")
     parser.add_argument("--rogue-bssid")
-    parser.add_argument("--channels", required=True, help="Channels of the lab network, e.g. 6")
+    parser.add_argument(
+        "--channels", required=True, help="Channel plan: e.g. 6 (protection) or all (inventory)"
+    )
     parser.add_argument("--profiles", type=Path, help="Trusted profiles (default: config).")
-    parser.add_argument("--before", type=float, default=60.0, help="Seconds before the attack.")
-    parser.add_argument("--attack", type=float, default=120.0, help="Seconds of attack.")
-    parser.add_argument("--after", type=float, default=60.0, help="Seconds after the attack.")
+    parser.add_argument("--before", type=float, default=300.0, help="Seconds before the attack.")
+    parser.add_argument("--attack", type=float, default=300.0, help="Seconds of attack.")
+    parser.add_argument("--after", type=float, default=300.0, help="Seconds after the attack.")
     parser.add_argument("--output", type=Path, default=Path("trials"))
     args = parser.parse_args()
 
@@ -66,8 +75,10 @@ def main() -> None:
 
     total = args.before + (args.attack + args.after if attack else 0.0)
     sensor = [sys.executable, "-m", "wiguard", "sensor", "--duration", str(total),
-              "--channels", args.channels, "--state-path", str(folder / "state.db"),
+              "--state-path", str(folder / "state.db"),
               "--save-pcap", str(folder / "capture.pcap")]  # fmt: skip
+    if args.channels != "all":
+        sensor += ["--channels", args.channels]
     if args.profiles:
         sensor += ["--profiles", str(args.profiles)]
     capture = subprocess.Popen(sensor)

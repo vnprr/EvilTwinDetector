@@ -16,7 +16,7 @@ from wiguard.detection import (
     TrustedProfileStore,
     enroll,
 )
-from wiguard.features import APTracker, DisruptionCounter
+from wiguard.features import APTracker, DisruptionCounter, HopPlan
 
 HOME = "00:11:22:33:44:55"
 TWIN = "02:de:ad:be:ef:01"
@@ -143,6 +143,18 @@ def test_same_bssid_on_two_channels_at_once() -> None:
     assert event.signal_names == ("duplicate_bssid_channel_conflict",)
 
 
+def test_channel_switch_there_and_back_is_not_a_conflict() -> None:
+    """Audit P1-3 (scenario N3): 6 -> 11 -> 6 overlaps in time but alternates only twice."""
+    detector = DuplicateBSSIDDetector()
+    for i in range(0, 20):
+        detector.add(beacon(i, channel=6))
+    for i in range(20, 40):
+        detector.add(beacon(i, channel=11))
+    for i in range(40, 60):
+        detector.add(beacon(i, channel=6))
+    assert detector.evaluate() == []
+
+
 def test_channel_switch_is_not_a_conflict() -> None:
     detector = duplicate_detector()
     for i in range(20):
@@ -182,6 +194,49 @@ def test_a_trickle_is_not_a_storm() -> None:
     assert detector.evaluate() == []
 
 
+def heard_while_hopping(frames: list[float], plan: HopPlan, slot: int) -> list[float]:
+    """Frame times the sensor hears when the storm's channel is slot ``slot`` of the plan."""
+    return [t for t in frames if int((t - START) // plan.slot_seconds) % plan.channels == slot]
+
+
+def test_storm_is_detected_while_hopping_over_38_channels() -> None:
+    """Audit P0-6: 50 frames/s for 60 s; the sensor hears ~1/38 of them."""
+    plan = HopPlan(channels=38, slot_seconds=0.55)
+    storm = [START + 120 + i * 0.02 for i in range(3000)]
+    heard = heard_while_hopping(storm, plan, slot=5)
+    assert 50 <= len(heard) <= 100
+
+    counter, detector = DisruptionCounter(window_seconds=10.0, hop_plan=plan), DeauthStormDetector()
+    for t in heard:
+        detector.add(counter.add(deauth(t)))
+    (event,) = detector.evaluate()
+    assert "broadcast_flood" in event.signal_names
+
+    # Counting per second of wall-clock time, as before the fix, misses the same storm.
+    counter, detector = DisruptionCounter(window_seconds=10.0), DeauthStormDetector()
+    for t in heard:
+        detector.add(counter.add(deauth(t)))
+    assert detector.evaluate() == []
+
+
+def test_a_few_disconnections_while_hopping_are_not_a_storm() -> None:
+    """Five clients leaving at once during one 0.55 s visit stay below the threshold."""
+    plan = HopPlan(channels=38, slot_seconds=0.55)
+    counter, detector = DisruptionCounter(window_seconds=10.0, hop_plan=plan), DeauthStormDetector()
+    for i in range(5):
+        stats = counter.add(deauth(START + i * 0.05, destination=f"00:00:00:00:00:0{i}"))
+        detector.add(stats)
+    assert stats.listen_seconds == pytest.approx(0.55)
+    assert detector.evaluate() == []
+
+
+def test_hopping_window_covers_a_full_pass() -> None:
+    counter = DisruptionCounter(window_seconds=10.0, hop_plan=HopPlan(38, 0.55))
+    assert counter.window_seconds == pytest.approx(20.9)
+    assert DisruptionCounter(window_seconds=10.0, hop_plan=HopPlan(2, 0.55)).listen_seconds == 5.0
+    assert DisruptionCounter(window_seconds=10.0).listen_seconds == 10.0
+
+
 def test_a_storm_after_a_quiet_gap_starts_a_new_episode() -> None:
     detector = DeauthStormDetector()
     run_storm(detector, START, frames=300, every=0.02)
@@ -217,6 +272,14 @@ def test_outlier_in_a_same_ssid_group() -> None:
 def test_two_aps_are_too_few_for_a_majority() -> None:
     outlier = corp(2, fingerprint=ie("other", vendor="aa:bb:cc"))
     assert EnvironmentAnomalyDetector().evaluate(summaries(*corp(1), *outlier)) == []
+
+
+def test_dual_band_network_is_not_an_outlier() -> None:
+    """Audit P1-2: two 2.4 GHz radios and one 5 GHz radio of the same network, with a
+    5 GHz-only element. Compared across bands, the 5 GHz radio looked like an impostor."""
+    five_ghz = corp(3, channel=36, fingerprint=ie("vht", vendor="aa:bb:cc"))
+    aps = summaries(*corp(1), *corp(2), *five_ghz)
+    assert EnvironmentAnomalyDetector().evaluate(aps) == []
 
 
 def test_hidden_ssids_are_not_grouped() -> None:
